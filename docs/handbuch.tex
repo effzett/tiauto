@@ -1,0 +1,977 @@
+% Toleranzintervall-Rechner – Benutzerhandbuch
+% Quelle: docs/handbuch.tex  ·  Bauen: siehe docs/README-Handbuch (pdflatex, zweimal)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage[left=25mm,right=25mm,top=25mm,bottom=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,calc}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{newunicodechar}
+\usepackage{hyperref}
+
+\definecolor{darkblue}{RGB}{0,51,102}
+\definecolor{noteblue}{RGB}{230,240,255}
+
+\hypersetup{colorlinks=true,linkcolor=darkblue,urlcolor=darkblue,
+  pdftitle={Toleranzintervall-Rechner -- Benutzerhandbuch},
+  pdfauthor={Frank Zimmermann}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{Toleranzintervall-Rechner -- Benutzerhandbuch}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\section}{\Large\bfseries\color{darkblue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries\color{darkblue}}{\thesubsection}{1em}{}
+
+\newcommand{\hinweis}[1]{%
+  \begin{center}
+  \colorbox{noteblue}{\parbox{0.94\linewidth}{\small\textbf{Hinweis:} #1}}
+  \end{center}}
+
+% von pandoc erzeugte Befehle
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\setlength{\LTleft}{0pt}
+\setlength{\emergencystretch}{3em}
+\makeatletter\renewcommand{\verbatim@font}{\small\ttfamily}\makeatother
+
+% Sonderzeichen
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≠}{\ensuremath{\neq}}
+\newunicodechar{∞}{\ensuremath{\infty}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{γ}{\ensuremath{\gamma}}
+\newunicodechar{α}{\ensuremath{\alpha}}
+\newunicodechar{√}{\ensuremath{\surd}}
+\newunicodechar{ȳ}{\ensuremath{\bar{y}}}
+\newunicodechar{₍}{\ensuremath{_{(}}}
+\newunicodechar{₎}{\ensuremath{_{)}}}
+\newunicodechar{₁}{\ensuremath{_{1}}}
+\newunicodechar{₂}{\ensuremath{_{2}}}
+\newunicodechar{₉}{\ensuremath{_{9}}}
+\newunicodechar{₈}{\ensuremath{_{8}}}
+\newunicodechar{ₙ}{\ensuremath{_{n}}}
+\newunicodechar{…}{\ldots}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+\newunicodechar{✗}{\ensuremath{\times}}
+\newunicodechar{▶}{\ensuremath{\blacktriangleright}}
+\newunicodechar{⌘}{Cmd}
+\newunicodechar{‹}{\guilsinglleft}
+\newunicodechar{›}{\guilsinglright}
+
+\title{\color{darkblue}\bfseries Toleranzintervall-Rechner\\[4pt]\Large Benutzerhandbuch}
+\author{Frank Zimmermann}
+\date{Version 1.4.0 \quad\textbar\quad Stand 15.12.2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\tableofcontents
+\newpage
+
+Dieses Handbuch beschreibt die Bedienung. Herleitungen und Validierung
+der Verfahren stehen im separaten Theoriedokument (Paper), das in der
+Anwendung unter \emph{Hilfe → Dokumentation (PDF)} geöffnet werden kann.
+
+\hypertarget{wozu-das-programm-dient}{%
+\section{Wozu das Programm dient}\label{wozu-das-programm-dient}}
+
+Der Toleranzintervall-Rechner bestimmt aus einer Stichprobe von
+Messwerten ein Intervall, das mit vorgegebener Konfidenz (z. B. 95 \%)
+mindestens einen vorgegebenen Anteil p der Grundgesamtheit (z. B. 90 \%)
+enthält. Sie geben Messwerte ein, wählen p, Konfidenz und Seite und
+drücken „Berechnen``. Das Programm prüft dann selbst, welches
+Verteilungsmodell passt, und protokolliert jeden Entscheidungsschritt.
+
+Typische Einsätze sind Spezifikationsgrenzen aus Entwicklungsdaten,
+Prozessfähigkeit bei kleinen Stichproben und Freigabeentscheidungen in
+der Qualitätssicherung. Die Verfahren folgen Meeker, Hahn und Escobar:
+\emph{Statistical Intervals}, 2. Aufl., Wiley 2017.
+
+\textbf{Abgrenzung zu ähnlichen Intervallen}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Intervall
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Beantwortet die Frage
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Wird mit wachsendem n \ldots{}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Konfidenzintervall für den Mittelwert & Wo liegt der wahre Mittelwert? &
+beliebig schmal \\
+Prognoseintervall & Wo liegt der nächste einzelne Messwert? & nicht
+schmaler als die Streuung \\
+Toleranzintervall & Wo liegen mindestens p · 100 \% aller Einheiten? &
+nicht schmaler als der wahre p-Bereich \\
+\end{longtable}
+
+Dieses Handbuch beschreibt \textbf{Version 1.4.0}. Sie enthält die
+Korrekturen aus der fachlichen Prüfung vom 15.12.2026: exakter
+zweiseitiger k-Faktor, feste Ränge beim verteilungsfreien Verfahren,
+Pivotmethode für Weibull, neue Eingaberegeln für das Dezimalkomma und
+einen Report, der immer zur letzten Berechnung passt.
+
+\hypertarget{installation-und-start}{%
+\section{Installation und Start}\label{installation-und-start}}
+
+Die Programmpakete gibt es auf der Release-Seite des Projekts:
+\url{https://github.com/effzett/tiauto/releases/latest}. Jedem Release
+liegt eine Datei \texttt{SHA256SUMS.txt} mit Prüfsummen bei. Die Pakete
+sind nicht digital signiert; deshalb zeigen Windows und macOS beim
+ersten Start unter Umständen eine Warnung (siehe unten).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+System
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Architektur
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Paket
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mindestversion
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Windows 11 & x64, ARM64 & Installer \texttt{.exe} & -- \\
+macOS & Apple Silicon, Intel & Terminal-Skript mit DMG & macOS 14 \\
+Linux & x64 & \texttt{.deb}, \texttt{.rpm} & glibc 2.35 (Ubuntu 22.04,
+Debian 12, Fedora 36) \\
+Linux & ARM64 & \texttt{.deb}, \texttt{.rpm} & glibc 2.39 (Ubuntu 24.04,
+Debian 13) \\
+\end{longtable}
+
+\hinweis{Die Pakete für 1.4.0 werden gerade
+erstmals gebaut. Dateinamen und Abläufe entsprechen dem Release-Plan vom
+15.12.2026 und werden nach dem ersten veröffentlichten Release noch
+einmal geprüft.}
+
+\hypertarget{windows}{%
+\subsection{Windows}\label{windows}}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \texttt{Toleranzintervall-Rechner-1.4.0-windows-x64-setup.exe}
+  herunterladen (auf ARM-Geräten \texttt{…-windows-arm64-setup.exe}).
+\item
+  Doppelklick. Erscheint „Der Computer wurde durch Windows geschützt``,
+  auf \emph{Weitere Informationen} und dann \emph{Trotzdem ausführen}
+  klicken.
+\item
+  Dem Installer folgen. Er fragt, ob nur für Sie oder für alle Benutzer
+  installiert wird, legt einen Startmenü-Eintrag an und auf Wunsch eine
+  Desktop-Verknüpfung.
+\end{enumerate}
+
+Ist die \emph{Intelligente App-Steuerung} (Smart App Control) aktiv,
+kann Windows unsignierte Programme ganz blockieren
+(\href{https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003}{Microsoft}).
+
+\textbf{Deinstallieren:} \emph{Einstellungen → Apps →
+Toleranzintervall-Rechner → Deinstallieren}.
+
+\hypertarget{macos}{%
+\subsection{macOS}\label{macos}}
+
+Im Terminal eingeben:
+
+\begin{verbatim}
+curl -fsSL \
+  https://github.com/effzett/tiauto/releases/latest/download/install-macos.sh \
+  | bash
+\end{verbatim}
+
+Das Skript erkennt Apple Silicon oder Intel, lädt das passende DMG,
+prüft dessen SHA-256-Prüfsumme und öffnet es im Finder. Dann:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \texttt{Toleranzintervall-Rechner.app} auf den Ordner
+  \emph{Applications} (Programme) ziehen.
+\item
+  Zurück im Terminal die Eingabetaste drücken. Das Skript wirft das DMG
+  aus und räumt auf.
+\item
+  Die App aus dem Programme-Ordner starten.
+\end{enumerate}
+
+Über curl geladene Dateien erhalten von macOS kein Quarantäne-Merkmal;
+die App sollte deshalb ohne Gatekeeper-Sperre starten. Auf einem echten
+Mac ist das noch nicht getestet.
+
+\textbf{Download über den Browser:} Wer das DMG stattdessen im Browser
+lädt, wird beim ersten Start blockiert. Dann \emph{Systemeinstellungen →
+Datenschutz \& Sicherheit} öffnen, im Abschnitt \emph{Sicherheit} bei
+der App auf \emph{Dennoch öffnen} klicken und mit dem Anmeldepasswort
+bestätigen. Die Schaltfläche erscheint nur etwa eine Stunde nach dem
+Startversuch
+(\href{https://support.apple.com/en-gb/guide/mac-help/mh40616/}{Apple
+Support}). Rechtsklick → \emph{Öffnen} genügt seit macOS 15 nicht mehr.
+
+\textbf{Deinstallieren:} Die App aus dem Programme-Ordner in den
+Papierkorb ziehen.
+
+\hypertarget{linux}{%
+\subsection{Linux}\label{linux}}
+
+Die Pakete installieren sich über die Paketverwaltung, prüfen
+Abhängigkeiten und lassen sich sauber wieder entfernen. Nach dem
+Herunterladen im Download-Ordner:
+
+Ubuntu, Debian, Linux Mint, Pop!\_OS:
+
+\begin{verbatim}
+sudo apt install ./toleranzintervall-rechner_1.4.0_amd64.deb
+\end{verbatim}
+
+Fedora, RHEL/Alma/Rocky 10:
+
+\begin{verbatim}
+sudo dnf install ./toleranzintervall-rechner-1.4.0-1.x86_64.rpm
+\end{verbatim}
+
+openSUSE:
+
+\begin{verbatim}
+sudo zypper install ./toleranzintervall-rechner-1.4.0-1.x86_64.rpm
+\end{verbatim}
+
+Auf ARM64 heißen die Dateien \texttt{…\_arm64.deb} bzw.
+\texttt{….aarch64.rpm}. Das ./ vor dem Dateinamen ist wichtig, sonst
+sucht apt im Internet. Prüfsumme vorher kontrollieren:
+\texttt{sha256sum\ -c\ SHA256SUMS.txt\ -\/-ignore-missing}.
+
+Gestartet wird über das Anwendungsmenü oder im Terminal mit
+\texttt{toleranzintervall-rechner}. Das Programm liegt unter
+\texttt{/opt/toleranzintervall-rechner}.
+
+Nicht unterstützt: RHEL/Alma/Rocky 9 (glibc zu alt) und Arch Linux (kein
+Paket); dort bleibt der Start aus dem Quellcode.
+
+\textbf{Deinstallieren:}
+
+\begin{verbatim}
+sudo apt remove toleranzintervall-rechner    # Debian/Ubuntu
+sudo dnf remove toleranzintervall-rechner    # Fedora/RHEL
+\end{verbatim}
+
+\hypertarget{start-aus-dem-quellcode-alle-systeme}{%
+\subsection{Start aus dem Quellcode (alle
+Systeme)}\label{start-aus-dem-quellcode-alle-systeme}}
+
+\begin{verbatim}
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+\end{verbatim}
+
+Benötigt Python 3.12 oder 3.13. \texttt{requirements.txt} installiert
+PySide6, NumPy, SciPy und reportlab. Fehlt reportlab, speichert das
+Programm Reports als Textdatei statt als PDF.
+
+\hypertarget{schnellstart-die-erste-berechnung-in-einer-minute}{%
+\section{Schnellstart: die erste Berechnung in einer
+Minute}\label{schnellstart-die-erste-berechnung-in-einer-minute}}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Programm starten.
+\item
+  Unter \emph{Messwerte} auf \textbf{Beispieldaten} klicken. Es
+  erscheinen fünf Werte: 50.3, 48.3, 49.6, 50.4, 51.9.
+\item
+  Die Voreinstellungen stehen lassen: Abdeckung p = 0,900, Konfidenz =
+  0,950, Seite \emph{Zweiseitig}, Methode \emph{Automatisch}.
+\item
+  Auf \textbf{▶ Berechnen} klicken.
+\item
+  Im Reiter \emph{Ergebnis \& Entscheidungslog} steht nun:
+\end{enumerate}
+
+\begin{verbatim}
+→ Shapiro-Wilk auf Rohdaten: W=0.9747, p=0.9044
+→ ✓ Normalverteilung nicht abgelehnt (p=0.9044 >= 0.05)
+
+Toleranzintervall (Normal (k-Faktor))
+  Intervall:   [44.4811, 55.7189]
+  Abdeckung:   90.0%
+  Konfidenz:   95.0%
+  n:           5
+  Details:     {'k_faktor': '4.2906', ...,
+                'hinweis_modellwahl': '...'}
+\end{verbatim}
+
+In Worten: Mit 95 \% Konfidenz liegen mindestens 90 \% aller Einheiten
+dieses Prozesses zwischen 44,48 und 55,72, sofern die Werte
+normalverteilt sind. Der Eintrag \emph{hinweis\_modellwahl} erinnert
+genau an dieses „sofern``.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\setcounter{enumi}{5}
+\tightlist
+\item
+  Über \textbf{Report als PDF speichern\ldots{}} (oder Strg+R) ein PDF
+  mit Ergebnis, Statistik und optional den Rohdaten ablegen. Das PDF
+  öffnet sich danach automatisch.
+\end{enumerate}
+
+Das Intervall ist mehr als dreimal so breit wie die Spannweite der Daten
+(3,6). Das ist bei n = 5 kein Fehler: Wenige Werte lassen viel
+Unsicherheit über Lage und Streuung, und das Intervall muss diese
+Unsicherheit mit abdecken.
+
+\hypertarget{bedienung-im-detail}{%
+\section{Bedienung im Detail}\label{bedienung-im-detail}}
+
+Das Fenster hat oben links das Feld \emph{Messwerte}, oben rechts die
+\emph{Parameter} mit dem Berechnen-Knopf und unten die Ergebnisse in
+zwei Reitern. Die Trennlinie zwischen oben und unten lässt sich mit der
+Maus verschieben.
+
+\hypertarget{messwerte-eingeben}{%
+\subsection{Messwerte eingeben}\label{messwerte-eingeben}}
+
+Erlaubt sind ein Wert pro Zeile oder mehrere Werte pro Zeile. Leere
+Zeilen und Zeilen, die mit \texttt{\#} beginnen, werden übersprungen.
+Mindestens 2 Werte sind nötig; für die Verteilungstests mindestens 3,
+für den automatischen Weibull-Test mindestens 5. Die erzwungene
+Weibull-Methode rechnet ab 3 Werten.
+
+\textbf{Dezimalkomma und Dezimalpunkt} erkennt das Programm ab Version
+1.4.0 nach festen Regeln. Es prüft sie in dieser Reihenfolge:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Regel
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Wenn der Text \ldots{}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Dann gilt
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Beispiel
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ergebnis
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & ein Semikolon oder einen Tabulator enthält & Semikolon, Tab und
+Leerzeichen trennen Werte; Komma und Punkt sind beide als Dezimaltrenner
+erlaubt & \texttt{50,3;48,3} oder \texttt{50.3;48.3} & 50,3 und 48,3 \\
+2 & sonst irgendwo einen Punkt enthält & Punkt ist Dezimalpunkt; Komma
+mit Leerzeichen trennt Werte & \texttt{50.3,\ 48.3} & 50,3 und 48,3 \\
+2 & \ldots{} und zugleich eine Zahl mit Dezimalkomma & gemischte
+Schreibweise, Fehlermeldung & \texttt{50.3} und \texttt{48,3} &
+Fehler \\
+3 & sonst höchstens ein Komma je Zeile hat & Komma ist Dezimalkomma &
+\texttt{50,3} (je Zeile) & 50,3 \\
+3 & sonst mehrere Kommas in einer Zeile hat & mehrdeutig, Fehlermeldung
+& \texttt{4,2,4,5} & Fehler \\
+\end{longtable}
+
+Damit lassen sich CSV-Dateien aus deutschem und englischem Excel sowie
+kopierte Excel-Spalten direkt verwenden.
+
+\textbf{Kopfzeile:} Beginnt das erste Feld der ersten Zeile mit einem
+Buchstaben (\texttt{Messwert}, \texttt{Probe\ 1;Probe\ 2}), gilt die
+Zeile als Überschrift und wird übersprungen. Ein Tippfehler wie
+\texttt{50.3x} in der ersten Zeile ist dagegen ein Fehler.
+
+Nach jeder Berechnung nennt die Statuszeile die angewandte Regel, zum
+Beispiel „Eingabe: Komma = Dezimalkomma``. Prüfen Sie im Reiter
+\emph{Deskriptive Statistik}, ob \emph{Anzahl Messwerte} stimmt. Zwei
+Fälle verlangen Aufmerksamkeit:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Ganzzahlpaare:} \texttt{10,20} in einer Zeile ohne Punkt und
+  Semikolon wird als 10,2 gelesen (Regel 3), nicht als 10 und 20.
+  Trennen Sie mehrere ganze Zahlen mit Semikolon oder Zeilenumbruch.
+\item
+  \textbf{Tausendertrennzeichen} werden nicht unterstützt. Schreiben Sie
+  1234,5 statt 1.234,5. Eine Zahl mit Punkt und Komma (\texttt{1.234,5}
+  oder \texttt{1,234.5}) lehnt das Programm mit einer Fehlermeldung ab.
+\end{itemize}
+
+Auch \texttt{inf} und \texttt{nan} sind keine gültigen Messwerte.
+
+Wege, Daten ins Feld zu bringen:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Weg
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bedienung
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hinweis
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tippen oder einfügen & direkt ins Feld & normales Einfügen an der
+Cursorposition \\
+Zwischenablage & Menü \emph{Datei → Aus Zwischenablage einfügen} &
+\textbf{ersetzt} den gesamten Feldinhalt \\
+CSV laden & Knopf \emph{CSV laden\ldots{}} oder Strg+O & Dateitypen
+.csv, .txt, .dat; Kodierung UTF-8 (auch mit BOM) oder Windows-1252, wie
+sie deutsches Excel schreibt; eine nicht-numerische erste Zeile gilt als
+Überschrift und wird übersprungen \\
+Beispieldaten & Knopf \emph{Beispieldaten} & fünf Werte aus Abschnitt
+3 \\
+\end{longtable}
+
+Bei mehrspaltigen Dateien liest das Programm \textbf{alle} Zahlen jeder
+Zeile als eine gemeinsame Stichprobe ein, nicht nur die erste Spalte,
+und meldet das in der Statuszeile. Eine Datei sollte deshalb genau eine
+Spalte mit Messwerten enthalten.
+
+\emph{Daten speichern\ldots{}} (Strg+S) schreibt die aktuellen Werte als
+CSV mit Semikolon und der Überschrift \texttt{Messwert}. \emph{Leeren}
+löscht das Feld.
+
+\hypertarget{parameter}{%
+\subsection{Parameter}\label{parameter}}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Feld
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bedeutung
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bereich
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Vorgabe
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Abdeckung (p) & Mindestanteil der Grundgesamtheit im Intervall & 0,010
+-- 0,999 & 0,900 \\
+Konfidenz & Wahrscheinlichkeit, dass das Verfahren ein Intervall mit
+mindestens p Abdeckung liefert & 0,500 -- 0,999 & 0,950 \\
+Seite & \emph{Zweiseitig} {[}L, U{]}, \emph{Einseitig unten} {[}L, ∞),
+\emph{Einseitig oben} (−∞, U{]} & -- & Zweiseitig \\
+Shapiro α & Signifikanzniveau aller Verteilungstests; nur bei
+\emph{Automatisch} aktiv & 0,001 -- 0,200 & 0,050 \\
+Methode & \emph{Automatisch} oder eine erzwungene Methode & siehe
+Abschnitt 5 & Automatisch \\
+\end{longtable}
+
+Unter den Feldern zeigt ein grauer Hinweis, wie viele Werte das
+verteilungsfreie Verfahren für die aktuelle Einstellung mindestens
+braucht, zum Beispiel n = 93 für 95/95 zweiseitig. Er aktualisiert sich
+bei jeder Änderung.
+
+\textbf{Einseitig oder zweiseitig?} Einseitig, wenn nur eine Grenze
+zählt, etwa eine Mindestfestigkeit (unten) oder eine maximale
+Verunreinigung (oben). Ein einseitiges Intervall für p = 0,90 ist nicht
+die Hälfte eines zweiseitigen: Es begrenzt nur eine Seite, dafür enger.
+
+\hypertarget{ergebnisse-lesen}{%
+\subsection{Ergebnisse lesen}\label{ergebnisse-lesen}}
+
+Der Reiter \textbf{Ergebnis \& Entscheidungslog} zeigt jeden Prüfschritt
+mit Teststatistik und p-Wert (✓ = Modell nicht abgelehnt, ✗ =
+abgelehnt), danach das Intervall, die tatsächliche Abdeckung und
+Konfidenz, n und eine Zeile \emph{Details} mit methodenspezifischen
+Größen (k-Faktor, Mittelwert, Standardabweichung, Weibull-Parameter oder
+verwendete Ordnungsstatistiken).
+
+Der Reiter \textbf{Deskriptive Statistik} zeigt n, Minimum, Maximum,
+Spannweite, Mittelwert, Median, Standardabweichung (n−1),
+Variationskoeffizient, Quartile, IQR, ob alle Werte positiv sind, und
+die sortierten Daten.
+
+Die Statusleiste nennt nach jeder Berechnung die gewählte Methode und
+die angewandte Eingaberegel (Abschnitt 4.1).
+
+\textbf{Rechenzeit:} Die Weibull-Methode bestimmt ihre Faktoren aus 20
+000 Simulationen. Laut Entwicklertests dauert das bei n = 30 etwa 0,2 s,
+bei n = 1000 etwa 4 s und bei n = 5000 etwa 14 s; in dieser Zeit
+reagiert das Fenster nicht. Das ist erwartetes Verhalten, kein Absturz.
+Auf langsameren Rechnern kann es länger dauern.
+
+\hypertarget{report}{%
+\subsection{Report}\label{report}}
+
+\emph{Report als PDF speichern\ldots{}} (Strg+R) fragt zuerst, ob die
+sortierten Rohdaten in den Report sollen, dann nach dem Speicherort. Der
+Dateiname ist mit Datum und Uhrzeit vorbelegt, z. B.
+\texttt{TI\_Report\_20260217\_184732.pdf}. Der Report enthält Kopfzeile
+mit allen Parametern, Ergebnis und Entscheidungslog, eine
+Statistiktabelle und optional die Rohdaten. Ohne vorherige Berechnung
+erscheint der Hinweis „Bitte zuerst Berechnung durchführen``.
+
+Der Report enthält immer die Daten und Einstellungen der \textbf{letzten
+Berechnung}, auch wenn Sie danach p, Konfidenz oder Seite ändern. Wurden
+die Messwerte seit der Berechnung verändert, fragt das Programm nach
+(„Daten geändert \ldots{} Trotzdem fortfahren?{}``). Mit \emph{Nein}
+brechen Sie ab und können neu berechnen. Der Text-Report enthält
+zusätzlich eine Zeile mit n, p, Konfidenz, Seite, Methode und
+Programmversion.
+
+\hypertarget{menuxfcs-und-tastenkuxfcrzel}{%
+\subsection{Menüs und Tastenkürzel}\label{menuxfcs-und-tastenkuxfcrzel}}
+
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Menü & Eintrag & Kürzel \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Datei & CSV laden\ldots{} & Strg+O \\
+Datei & Daten speichern\ldots{} & Strg+S \\
+Datei & Aus Zwischenablage einfügen & Strg+V \\
+Datei & Report erstellen\ldots{} & Strg+R \\
+Datei & Beenden & Strg+Q \\
+Hilfe & Mindeststichprobengrößen & -- \\
+Hilfe & Dokumentation (PDF)\ldots{} & -- \\
+Hilfe & Über\ldots{} & -- \\
+\end{longtable}
+
+Auf dem Mac steht ⌘ statt Strg. \emph{Hilfe → Mindeststichprobengrößen}
+zeigt eine Tabelle für p und Konfidenz je 0,90 / 0,95 / 0,99.
+\emph{Dokumentation (PDF)} öffnet das Theoriedokument
+\texttt{toleranzintervalle.pdf}.
+
+\hypertarget{fachlicher-hintergrund}{%
+\section{Fachlicher Hintergrund}\label{fachlicher-hintergrund}}
+
+Bei \emph{Automatisch} prüft das Programm parametrische Modelle zuerst,
+weil sie alle Messwerte nutzen und engere Intervalle liefern; das
+verteilungsfreie Verfahren kommt erst, wenn kein Modell passt.
+
+\hypertarget{automatische-methodenwahl}{%
+\subsection{Automatische Methodenwahl}\label{automatische-methodenwahl}}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Normal:} Shapiro-Wilk-Test auf die Rohdaten (ab n = 3). p-Wert
+  ≥ α → Normal-Intervall.
+\item
+  \textbf{Lognormal:} nur wenn alle Werte \textgreater{} 0. Shapiro-Wilk
+  auf ln(x). p-Wert ≥ α → Lognormal-Intervall.
+\item
+  \textbf{Weibull:} nur wenn alle Werte \textgreater{} 0 und n ≥ 5.
+  KS-Test mit Monte-Carlo-p-Wert. p-Wert ≥ α → Weibull-Intervall.
+\item
+  \textbf{Verteilungsfrei:} wenn n mindestens das Mindest-n erreicht
+  (siehe Hinweis unter den Parametern).
+\item
+  \textbf{Fallback:} sonst Normal-Intervall, markiert mit „{[}FALLBACK
+  -- Verteilung unklar!{]}`` und einer Warnung im Log.
+\end{enumerate}
+
+„Nicht abgelehnt`` heißt nicht „bewiesen``. Bei kleinem n haben die
+Tests wenig Trennschärfe, und schon n = 5 kann fast jedes Modell
+bestehen. Prüfen Sie das gewählte Modell fachlich: Passt es zur Physik
+des Merkmals?
+
+\hypertarget{die-verfahren}{%
+\subsection{Die Verfahren}\label{die-verfahren}}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Methode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Annahme
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Berechnung
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Konfidenz
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Normal, einseitig & Normalverteilung & k-Faktor exakt über die
+nichtzentrale t-Verteilung & exakt \\
+Normal, zweiseitig & Normalverteilung & k-Faktor exakt nach Odeh/Owen
+(numerische Integration) & exakt \\
+Lognormal & ln(x) normalverteilt, x \textgreater{} 0 & k-Faktor auf
+ln-Skala, Grenzen rücktransformiert & exakt, wie Normal \\
+Weibull & Weibull mit Lage 0, x \textgreater{} 0, vollständige Daten &
+ML-Schätzung und Pivotmethode, Faktoren aus 20 000
+Monte-Carlo-Simulationen mit festem Startwert & simulationsgenau (in
+Tests 94,7 bis 95,2 \% bei nominal 95 \%) \\
+Verteilungsfrei, einseitig & stetige Verteilung & Ordnungsstatistik nach
+der Binomialformel & mindestens nominal \\
+Verteilungsfrei, zweiseitig & stetige Verteilung & feste Ränge l und u,
+nur aus n, p und Konfidenz bestimmt & mindestens nominal \\
+\end{longtable}
+
+Beim verteilungsfreien Verfahren ist die angezeigte Konfidenz die
+tatsächlich erreichte, die meist über der geforderten liegt (z. B. 97,6
+\% statt 95 \% bei n = 100). Ein Weibull-Ergebnis ist bei gleichen Daten
+immer gleich, weil die Simulation mit festem Startwert läuft.
+
+\hypertarget{so-wird-gerechnet}{%
+\subsection{So wird gerechnet}\label{so-wird-gerechnet}}
+
+Dieser Abschnitt zeigt die Rechenwege so weit, dass Sie ein Ergebnis
+nachvollziehen oder mit einem Taschenrechner nachprüfen können. Wie die
+Faktoren hergeleitet werden, steht im Theoriedokument.
+
+\textbf{Normalverteilung.} Aus den n Messwerten werden Mittelwert und
+Standardabweichung berechnet:
+
+\[\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n-1}\sum_{i=1}^{n}(x_i-\bar{x})^2}\]
+
+Die Grenzen sind dann
+
+\[\text{zweiseitig: } [\,\bar{x} - k\,s,\; \bar{x} + k\,s\,], \qquad \text{einseitig unten: } [\,\bar{x} - k\,s,\; \infty), \qquad \text{einseitig oben: } (-\infty,\; \bar{x} + k\,s\,].\]
+
+Der Faktor k hängt nur von n, p, Konfidenz und Seite ab und steht im
+Ergebnis unter \emph{Details} (\texttt{k\_faktor}). Einseitiger und
+zweiseitiger Faktor sind verschieden, auch bei gleichem p.
+
+\emph{Beispiel (Abschnitt 3):} n = 5, \ensuremath{\bar{x}} = 50,1, s = 1,30958, zweiseitig
+90/95, k = 4,2906. Dann ist k·s = 5,6189 und das Intervall {[}50,1 −
+5,6189; 50,1 + 5,6189{]} = {[}44,481; 55,719{]}.
+
+Einige k-Faktoren zur Orientierung (p = 0,90, Konfidenz 0,95):
+
+\begin{longtable}[]{@{}llllll@{}}
+\toprule\noalign{}
+n & 5 & 10 & 20 & 50 & 100 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+k zweiseitig & 4,291 & 2,856 & 2,319 & 1,999 & 1,875 \\
+k einseitig & 3,407 & 2,355 & 1,926 & 1,646 & 1,527 \\
+\end{longtable}
+
+Je kleiner n, desto größer k: Bei wenigen Werten sind Mittelwert und
+Streuung unsicher, und das Intervall muss diese Unsicherheit mit
+abdecken. Für n → ∞ nähert sich k dem Normalquantil (zweiseitig 1,645,
+einseitig 1,282 bei p = 0,90).
+
+\textbf{Lognormalverteilung.} Gerechnet wird mit den Logarithmen y = ln
+x. Aus ihnen werden ȳ und \(s_y\) bestimmt, dann dieselbe Formel mit
+demselben k angewendet und zurücktransformiert:
+
+\[[\,e^{\bar{y} - k\,s_y},\; e^{\bar{y} + k\,s_y}\,]\]
+
+Das Intervall liegt deshalb nicht symmetrisch um den Mittelwert. Im
+Ergebnis stehen ȳ als \texttt{mu\_log} und \(s_y\) als \texttt{s\_log}.
+
+\textbf{Weibull-Verteilung.} Das Programm schätzt Form und Skala
+(Ergebnis: \texttt{shape\_c}, \texttt{scale\_lambda}) nach der
+Maximum-Likelihood-Methode. Die Grenzen werden wie bei der
+Lognormalverteilung auf der log-Skala gebildet, mit Faktoren, die das
+Programm durch 20 000 Simulationen für Ihr n bestimmt. Von Hand lässt
+sich das nicht nachrechnen; bei gleichen Daten ist das Ergebnis aber
+immer gleich.
+
+\textbf{Verteilungsfrei.} Die Grenzen sind beobachtete Werte der
+sortierten Stichprobe x₍₁₎ ≤ x₍₂₎ ≤ \ldots{} ≤ x₍ₙ₎. Damit das möglich
+ist, braucht es mindestens so viele Werte, dass schon Minimum und
+Maximum ausreichen:
+
+\[\text{einseitig: } 1 - p^{\,n} \ge \gamma, \qquad \text{zweiseitig: } 1 - n\,p^{\,n-1} + (n-1)\,p^{\,n} \ge \gamma\]
+
+mit der Konfidenz γ. Beispiele: 90/95 einseitig n = 29, zweiseitig n =
+46; 95/95 einseitig n = 59, zweiseitig n = 93. Die vollständige Tabelle
+zeigt \emph{Hilfe → Mindeststichprobengrößen}.
+
+Bei größerem n rücken die Grenzen nach innen. Zweiseitig sucht das
+Programm den kleinsten Rangabstand d, für den gilt
+\[P\bigl(\mathrm{Bin}(n,p) \le d-1\bigr) \ge \gamma,\]
+und wählt die Ränge symmetrisch:
+
+\[l = \left\lfloor \frac{n+1-d}{2} \right\rfloor, \qquad u = l + d, \qquad \text{Intervall } [\,x_{(l)},\; x_{(u)}\,]\]
+
+\emph{Beispiel (Abschnitt 6):} n = 100, 90/95 ergibt d = 96, l = 2, u =
+98, also das Intervall vom zweitkleinsten bis zum 98. Wert. Die
+erreichte Konfidenz ist 0,9763.
+
+\hypertarget{was-die-konfidenz-nicht-abdeckt}{%
+\subsection{Was die Konfidenz nicht
+abdeckt}\label{was-die-konfidenz-nicht-abdeckt}}
+
+Die automatische Modellwahl testet und rechnet auf denselben Daten. Die
+angezeigte Konfidenz gilt daher nur, wenn das gewählte Modell
+tatsächlich zutrifft. Bei automatisch gewähltem Normal-, Lognormal- oder
+Weibull-Modell steht deshalb im Ergebnis der Eintrag
+\emph{hinweis\_modellwahl}. Das ist bei jeder Kaskade dieser Art so und
+kein Programmfehler.
+
+\hypertarget{korrekturen-in-version-1.4.0}{%
+\subsection{Korrekturen in Version
+1.4.0}\label{korrekturen-in-version-1.4.0}}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Bereich
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bis 1.3.0
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ab 1.4.0
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+k-Faktor zweiseitig & Howe-Näherung, meist etwas zu klein (n = 10,
+90/95: echte Konfidenz 94,8 \%) & exakt; geprüft gegen 1 080
+Tabellenwerte aus Meeker et al.~(2017) und 60 aus ISO 16269-6:2014 \\
+Verteilungsfrei zweiseitig & engstes Fenster aus den Daten gewählt;
+echte Konfidenz bei n = 300 nur 88,8 \% statt 95,4 \% & feste Ränge,
+Konfidenz gilt \\
+Weibull & Perzentil-Bootstrap; echte Konfidenz bis hinunter auf 78,7 \%
+(n = 10, einseitig oben) & Pivotmethode; 94,7 bis 95,2 \% \\
+Eingabe & „50,3`` wurde still zu 50 und 3 & Regeln aus Abschnitt 4.1 \\
+Report & Parameter aus den Feldern beim Speichern & Daten und Parameter
+der letzten Berechnung \\
+\end{longtable}
+
+Wer mit früheren Versionen Intervalle für Freigaben berechnet hat,
+sollte zweiseitige verteilungsfreie und Weibull-Ergebnisse mit 1.4.0 neu
+rechnen. Normal- und Lognormal-Intervalle ändern sich nur geringfügig
+(Beispiel n = 5: k von 4,2746 auf 4,2906).
+
+\hypertarget{beispiele-und-interpretation}{%
+\section{Beispiele und
+Interpretation}\label{beispiele-und-interpretation}}
+
+Die Beispiele sind mit Version 1.4.0 nachgerechnet (p = 0,90, Konfidenz
+0,95). Die Daten stammen aus den mitgelieferten Reports vom 17.02.2026;
+\texttt{messwerte100.csv} enthält laut Programm-Demo die Daten von
+Meeker et al.~(2017), Beispiel 5.9 (am Buch selbst nicht geprüft).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Daten
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Seite
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Methode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Modell / Ränge
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ergebnis
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+k-Faktor
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Beispieldaten, n = 5 & zweiseitig & Automatisch & Normal (SW p = 0,904)
+& {[}44,481; 55,719{]} & 4,2906 \\
+Beispieldaten, n = 5 & einseitig oben & Automatisch & Normal (SW p =
+0,904) & (−∞; 54,561{]} & 3,4066 \\
+Meeker-Daten, n = 100 & zweiseitig & Automatisch &
+Lognormal (SW auf ln: p = 0,496) & {[}2,080; 43,677{]} & 1,8748 \\
+Meeker-Daten, n = 100 & zweiseitig & Verteilungsfrei &
+x₍₂₎, x₍₉₈₎, Konfidenz 97,6 \% & {[}1,66; 37,32{]} & -- \\
+\end{longtable}
+
+\textbf{Beispiel n = 100, Schritt für Schritt.} Die Werte reichen von
+1,49 bis 58,11 und sind rechtsschief (Mittelwert 12,97 \textgreater{}
+Median 9,23). Shapiro-Wilk lehnt die Normalverteilung ab (p \textless{}
+0,0001). Auf ln(x) wird sie nicht abgelehnt (p = 0,496), also rechnet
+das Programm lognormal. Das Intervall {[}2,08; 43,68{]} ist asymmetrisch
+um den Median, wie es für schiefe Daten sein muss.
+
+Obwohl n = 100 das Mindest-n von 46 für das verteilungsfreie Verfahren
+übersteigt, wählt das Programm Lognormal, weil parametrische Modelle
+zuerst geprüft werden. Erzwingt man \emph{Verteilungsfrei}, ergibt sich
+{[}1,66; 37,32{]}. Dieses Intervall braucht keine Verteilungsannahme,
+ist aber auf die beobachteten Extremwerte angewiesen. Welches Ergebnis
+Sie verwenden, ist eine fachliche Entscheidung: Ist das Lognormalmodell
+für das Merkmal plausibel, ist das Lognormal-Intervall die bessere Wahl.
+
+\textbf{So formulieren Sie ein Ergebnis korrekt:}
+
+\begin{quote}
+„Mit 95 \% Konfidenz liegen mindestens 90 \% der Grundgesamtheit
+zwischen 2,08 und 43,68, unter der Annahme einer Lognormalverteilung.``
+\end{quote}
+
+Nicht korrekt wäre: „90 \% der Messwerte liegen im Intervall`` (es geht
+um die Grundgesamtheit, nicht die Stichprobe) oder „Das Intervall
+enthält mit 95 \% Wahrscheinlichkeit 90 \%`` (die 95 \% beziehen sich
+auf das Verfahren über viele Stichproben, nicht auf dieses eine
+Intervall).
+
+\textbf{Toleranzintervall und Spezifikation.} Liegt das
+Toleranzintervall innerhalb der Spezifikationsgrenzen, ist die Aussage
+gestützt, dass mindestens p der Teile die Spezifikation erfüllen. Ragt
+es hinaus, ist das noch kein Nachweis von Ausschuss: Oft ist n schlicht
+zu klein. Mehr Daten machen das Intervall enger.
+
+\hypertarget{meldungen-und-typische-probleme}{%
+\section{Meldungen und typische
+Probleme}\label{meldungen-und-typische-probleme}}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Meldung oder Beobachtung
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ursache
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Abhilfe
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+„Keine Daten eingegeben.`` & Feld leer & Werte eingeben oder CSV
+laden \\
+„Mindestens 2 Messwerte nötig`` & weniger als 2 Zahlen erkannt & mehr
+Werte eingeben; Statuszeile und Eingaberegel prüfen \\
+„Kann ‹\ldots› in Zeile ‹\ldots› nicht als Zahl lesen.`` & Text,
+Einheit, inf/nan oder Tippfehler; eigene Meldung bei Punkt und Komma in
+einer Zahl (Tausendertrenner) & nur Zahlen; Schreibweise nach Abschnitt
+4.1 \\
+„Mehrdeutige Eingabe: mehrere Kommas in einer Zeile \ldots`` & Werte mit
+Dezimalkomma durch Komma getrennt & Semikolon oder Zeilenumbruch als
+Trenner verwenden \\
+„Gemischte Schreibweise: \ldots`` & manche Werte mit Punkt, andere mit
+Komma & einheitlich Punkt oder einheitlich Komma verwenden \\
+„Verteilungsfrei benötigt mindestens n=\ldots`` & Methode
+\emph{Verteilungsfrei} erzwungen, zu wenig Daten & mehr Daten oder
+andere Methode \\
+„Lognormal/Weibull erfordert strikt positive Daten.`` & Methode
+erzwungen, Werte ≤ 0 vorhanden & Normal oder Automatisch wählen \\
+„{[}FALLBACK -- Verteilung unklar!{]}`` & kein Modell passt, n unter
+Mindest-n & Ergebnis nicht für Entscheidungen nutzen; Daten prüfen
+(Ausreißer, Mischpopulation), mehr Daten sammeln \\
+„Daten geändert \ldots{} Trotzdem fortfahren?{}`` beim Report &
+Messwerte nach der Berechnung verändert & \emph{Nein} wählen und neu
+berechnen \\
+Fenster reagiert einige Sekunden nicht & Weibull-Simulation läuft
+(großes n) & abwarten \\
+„Dokumentation \ldots{} nicht gefunden`` &
+\texttt{toleranzintervalle.pdf} fehlt neben dem Programm & Datei neben
+die Anwendung legen \\
+Report kommt als .txt statt .pdf & reportlab nicht installiert (nur beim
+Start aus Quellcode) & \texttt{pip\ install\ reportlab} \\
+\end{longtable}
+
+\textbf{Grenzen des Programms}
+
+\begin{itemize}
+\tightlist
+\item
+  Die Messwerte müssen unabhängig sein und aus einem stabilen Prozess
+  stammen. Trends, Chargenwechsel oder Mischungen mehrerer Maschinen
+  machen jedes Toleranzintervall ungültig, egal welche Methode gewählt
+  wird.
+\item
+  Zensierte Daten (z. B. Lebensdauertests mit Ausfällen und
+  Überlebenden) werden nicht unterstützt; Weibull rechnet nur mit
+  vollständigen Daten.
+\item
+  Ausreißer werden nicht erkannt oder entfernt.
+\item
+  Es gibt keine grafische Darstellung (Histogramm,
+  Wahrscheinlichkeitsnetz).
+\end{itemize}
+
+\hypertarget{literatur-und-quellen}{%
+\section*{Literatur und Quellen}\label{literatur-und-quellen}}
+\addcontentsline{toc}{section}{Literatur und Quellen}
+
+\begin{itemize}
+\tightlist
+\item
+  Meeker, W. Q., Hahn, G. J., Escobar, L. A.: \emph{Statistical
+  Intervals: A Guide for Practitioners and Researchers}, 2. Aufl., Wiley
+  2017
+\item
+  \href{https://support.apple.com/en-gb/guide/mac-help/mh40616/}{Apple:
+  App von nicht verifiziertem Entwickler öffnen}
+\item
+  \href{https://www.idownloadblog.com/2024/08/07/apple-macos-sequoia-gatekeeper-change-install-unsigned-apps-mac/}{iDownloadBlog:
+  Gatekeeper-Änderung in macOS Sequoia}
+\item
+  \href{https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003}{Microsoft:
+  Intelligente App-Steuerung}
+\item
+  Änderungsliste: \texttt{CHANGELOG.md} im Repository
+\end{itemize}
+
+\end{document}
