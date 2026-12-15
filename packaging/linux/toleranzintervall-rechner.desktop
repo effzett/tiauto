@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Toleranzintervall-Rechner
+Comment=Toleranzintervalle mit automatischer Methodenwahl berechnen
+Exec=/usr/bin/toleranzintervall-rechner
+Icon=toleranzintervall-rechner
+Terminal=false
+Categories=Science;Math;Education;

@@ -59,3 +59,14 @@
 - 1.721 Tests (vorher 30): Tabellenvergleiche, Abdeckungssimulationen, Eingabe-Regeln, Versionskonsistenz. Laufzeit ca. 40 s.
 - Referenzwerte: `tests/data/reference_values.json`. Sie stammen aus den Testdateien des MIT-lizenzierten Pakets `toleranceinterval` 1.0.3. Gegen die gedruckten Bücher habe ich sie nicht selbst geprüft; die unabhängige exakte Rechnung stimmt aber mit allen überein.
 - Das R-Paket `tolerance` konnte ich nicht nutzen, weil CRAN in meiner Umgebung gesperrt ist.
+
+### 5. Releases für Windows, macOS und Linux (ARM und x64)
+- GitHub Actions baut bei einem Tag `v*` sechs Pakete: Windows ARM64/x64 (Installer .exe), macOS Apple Silicon/Intel (DMG), Linux ARM64/x64 (.deb und .rpm). ARM ist das Ziel; ein Fehler bei x64/Intel blockiert das Release nicht.
+- macOS-Installation per Terminal: `curl -fsSL https://github.com/effzett/tiauto/releases/latest/download/install-macos.sh | bash`.
+- Eine plattformübergreifende PyInstaller-Spec (onedir), Builds mit Python 3.13.
+- `--version` und `--selftest`: Der Selbsttest prüft das fertige Paket in der CI auf jeder Plattform.
+- `PySide6-Essentials` statt `PySide6` (nur benötigte Qt-Module).
+
+### 6. Lizenzen
+- Programm unter MIT-Lizenz. Qt/PySide6 unter LGPL-3.0: Lizenztexte und `THIRD_PARTY_LICENSES.txt` liegen jedem Paket bei, Hinweis im Über-Dialog, neuer Menüpunkt „Über Qt“, Qt-Quellcode als eigenes Release `qt-src-<Version>`.
+- Qt Virtual Keyboard (nur GPL-3.0) wird nicht mehr mitgeliefert.

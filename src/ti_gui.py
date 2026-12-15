@@ -95,6 +95,10 @@ class ToleranceIntervalApp(QMainWindow):
         about_action.triggered.connect(self.show_about)
         help_menu.addAction(about_action)
 
+        about_qt_action = QAction("Über &Qt", self)
+        about_qt_action.triggered.connect(QApplication.aboutQt)
+        help_menu.addAction(about_qt_action)
+
     # ── UI aufbauen ───────────────────────────────────────────
 
     def setup_ui(self):
@@ -798,7 +802,11 @@ class ToleranceIntervalApp(QMainWindow):
             "<p>Die Konfidenz gilt nur, wenn die gewählte Verteilung zutrifft; "
             "ein nicht abgelehnter Test ist kein Nachweis.</p>"
             f"<p>Version {__version__}</p>"
-            "<p><i>Frank Zimmermann – 2026</i></p>"
+            "<p><i>© 2026 Frank Zimmermann – MIT-Lizenz</i></p>"
+            "<p><small>Verwendet Qt 6 und Qt for Python (PySide6) unter der "
+            "GNU LGPL Version 3. Lizenztexte und Bezugsquelle des Quellcodes: "
+            "THIRD_PARTY_LICENSES.txt, LGPL-3.0.txt und GPL-3.0.txt im "
+            "Programmordner, sowie Menü Hilfe → Über Qt.</small></p>"
         )
 
 

@@ -19,6 +19,7 @@ Thumbs.db
 
 # PyInstaller
 *.spec
+!Toleranzintervall-Rechner.spec
 
 # Testing
 .pytest_cache/
@@ -29,3 +30,5 @@ htmlcov/
 *.zip
 # Zenodo-Paper (lokal, nicht versioniert)
 paper/
+
+THIRD_PARTY_LICENSES.txt

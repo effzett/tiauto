@@ -1,0 +1,6 @@
+Der Toleranzintervall-Rechner steht unter der MIT-Lizenz.
+
+Er verwendet Qt 6 und Qt for Python (PySide6) unter der GNU Lesser General
+Public License Version 3 (LGPL-3.0). Die Lizenztexte und der Hinweis, wo
+der Quellcode von Qt und PySide6 erhältlich ist, werden mitinstalliert
+(THIRD_PARTY_LICENSES.txt, LGPL-3.0.txt, GPL-3.0.txt im Programmordner).

@@ -1,0 +1,47 @@
+# Stellt den Quellcode der mitgelieferten Qt- und PySide6-Version als eigenes
+# GitHub-Release bereit (LGPL-3.0 / GPL-3.0 Abschnitt 6: Quellcode unter eigener
+# Kontrolle anbieten). Einmal pro neuer PySide6-Version manuell starten.
+name: Qt-Quellcode bereitstellen
+
+on:
+  workflow_dispatch:
+    inputs:
+      qt_version:
+        description: 'Qt/PySide6-Version (wie im Release-Build, z. B. 6.12.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  qt-src:
+    runs-on: ubuntu-24.04
+    env:
+      V: ${{ inputs.qt_version }}
+    steps:
+      - name: Quellarchive von download.qt.io laden
+        run: |
+          set -euo pipefail
+          MM="${V%.*}"
+          mkdir out && cd out
+          # Qt-Module, deren Bibliotheken/Plugins im Programm stecken
+          for m in qtbase qtsvg qtimageformats qtwayland qttranslations; do
+            curl -fL --retry 3 -O "https://download.qt.io/official_releases/qt/$MM/$V/submodules/$m-everywhere-src-$V.tar.xz"
+          done
+          # Qt for Python (PySide6 + Shiboken6)
+          curl -fL --retry 3 -O "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-$V-src/pyside-setup-everywhere-src-$V.tar.xz"
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Release qt-src-<Version> anlegen
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: qt-src-${{ inputs.qt_version }}
+          name: Qt/PySide6 ${{ inputs.qt_version }} Quellcode (LGPL-3.0)
+          body: |
+            Unveränderter Quellcode von Qt ${{ inputs.qt_version }} (Module qtbase, qtsvg,
+            qtimageformats, qtwayland, qttranslations) und Qt for Python (PySide6/Shiboken6)
+            ${{ inputs.qt_version }}, wie sie im Toleranzintervall-Rechner verwendet werden.
+            Bereitgestellt gemäß LGPL-3.0. Quelle: https://download.qt.io
+          files: out/*
+          make_latest: false
