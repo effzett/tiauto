@@ -5,7 +5,7 @@ Automatisierte Berechnung von Toleranzintervallen.
 Entscheidungslogik (parametrisch zuerst):
 1. Shapiro-Wilk auf Normalität → Normal-TI (k-Faktor)
 2. Daten > 0 und Shapiro-Wilk auf log(x) → Lognormal-TI
-3. Daten > 0 und Weibull-GoF (Monte-Carlo-KS) → Weibull-TI (parametr. Bootstrap)
+3. Daten > 0 und Weibull-GoF (Monte-Carlo-KS) → Weibull-TI (Pivotmethode)
 4. n ausreichend für verteilungsfrei? → verteilungsfrei (Order Statistics)
 5. Sonst: Warnung + Normal-TI als Fallback
 
@@ -19,7 +19,6 @@ Autor: Frank / Claude
 
 import numpy as np
 from scipy import stats
-from scipy.special import comb
 from scipy.optimize import brentq
 from dataclasses import dataclass
 from typing import Optional
@@ -92,9 +91,10 @@ def distribution_free_ti(data: np.ndarray, p: float = 0.95,
     """
     Verteilungsfreies Toleranzintervall basierend auf Ordnungsstatistiken.
 
-    Zweiseitig: Wählt optimale innere Ordnungsstatistiken (l, u) nach
-    Meeker/Hahn (2017, Kap. 5), sodass das Intervall [x_(l), x_(u)] die
-    geforderte Konfidenz erreicht und dabei möglichst eng ist.
+    Zweiseitig: [x_(l), x_(u)] mit dem kleinsten Rangabstand d = u - l, der die
+    geforderte Konfidenz erreicht, und möglichst symmetrischer Lage
+    l = floor((n+1-d)/2) (Meeker/Hahn/Escobar 2017, Kap. 5, Ex. 5.9).
+    Die Ränge hängen nur von n, p und Konfidenz ab, nicht von den Messwerten.
 
     Konfidenzformel (Wilks): CPTI(n, l, u, p) = pbinom(u - l - 1; n, p)
 
@@ -105,27 +105,23 @@ def distribution_free_ti(data: np.ndarray, p: float = 0.95,
     sorted_data = np.sort(data)
 
     if side == 'two-sided':
-        # ── Finde minimales d = u - l, sodass stats.binom.cdf(d-1, n, p) >= confidence
+        # ── Minimaler Rangabstand d = u - l mit binom.cdf(d-1; n, p) >= confidence
         d_min = None
         for d in range(1, n):
-            cpti = stats.binom.cdf(d - 1, n, p)
-            if cpti >= confidence:
+            if stats.binom.cdf(d - 1, n, p) >= confidence:
                 d_min = d
                 break
 
         if d_min is None:
-            # Sollte nicht passieren wenn min_n korrekt geprüft wurde
-            d_min = n - 1  # Fallback: x_(1) bis x_(n)
+            # n reicht nicht: äußerste Ordnungsstatistiken, Konfidenz < gefordert
+            d_min = n - 1
 
-        # ── Für dieses d: finde l, das das engste Intervall liefert
-        best_l, best_width = 1, np.inf
-        for l in range(1, n - d_min + 1):
-            u = l + d_min
-            width = sorted_data[u - 1] - sorted_data[l - 1]  # 0-indexed
-            if width < best_width:
-                best_width = width
-                best_l = l
-
+        # ── Ränge VORAB und nur aus (n, d) festlegen, möglichst symmetrisch:
+        #    l = floor((n + 1 - d) / 2), u = l + d   (Meeker/Hahn/Escobar 2017, Ex. 5.9:
+        #    n=100, p=0.90, 95 % → x_(2), x_(98)).
+        #    Die Ränge dürfen NICHT anhand der Messwerte gewählt werden (z. B. „engstes
+        #    Fenster“): Dann gilt die Wilks-Konfidenz nicht mehr (bis v1.3.0 der Fall).
+        best_l = (n + 1 - d_min) // 2
         best_u = best_l + d_min
         actual_conf = stats.binom.cdf(d_min - 1, n, p)
         lower = sorted_data[best_l - 1]
@@ -188,37 +184,84 @@ def distribution_free_ti(data: np.ndarray, p: float = 0.95,
 # 2. Normalverteilungs-Toleranzintervall (k-Faktor)
 # ─────────────────────────────────────────────────────────────
 
+_GL_X, _GL_W = np.polynomial.legendre.leggauss(256)
+
+
+def _r_of_z(z: np.ndarray, p: float) -> np.ndarray:
+    """Löst Phi(z + r) - Phi(z - r) = p nach r (vektorisiert, Newton)."""
+    r = np.full_like(z, stats.norm.ppf((1 + p) / 2)) + 0.5 * z * z
+    for _ in range(100):
+        g = stats.norm.cdf(z + r) - stats.norm.cdf(z - r) - p
+        dg = stats.norm.pdf(z + r) + stats.norm.pdf(z - r)
+        step = g / dg
+        r = np.maximum(r - step, r / 2)
+        if np.max(np.abs(step)) < 1e-13:
+            break
+    return r
+
+
+def confidence_two_sided_normal(k: float, n: int, p: float) -> float:
+    """
+    Exakte Konfidenz des zweiseitigen Normal-TI  x̄ ± k·s  (Odeh/Owen-Integral):
+
+        γ(k) = 2 ∫_0^∞ √(n/2π) e^{-n z²/2} · P(χ²_{n-1} > (n-1) r(z,p)² / k²) dz,
+
+    mit Φ(z + r) − Φ(z − r) = p. Integration per Gauß-Legendre (256 Knoten)
+    über z ∈ [0, 9/√n] (Rest < 1e-17).
+    """
+    zmax = 9.0 / np.sqrt(n)
+    z = 0.5 * zmax * (_GL_X + 1)
+    w = 0.5 * zmax * _GL_W
+    r = _r_of_z(z, p)
+    nu = n - 1
+    f = (stats.chi2.sf(nu * r * r / (k * k), nu)
+         * np.sqrt(n / (2 * np.pi)) * np.exp(-n * z * z / 2))
+    return float(2 * np.sum(w * f))
+
+
+def k_factor_howe(n: int, p: float, confidence: float) -> float:
+    """Howe-Näherung (1969) für den zweiseitigen k-Faktor (nur zum Vergleich)."""
+    z_p = stats.norm.ppf((1 + p) / 2)
+    chi2_val = stats.chi2.ppf(1 - confidence, df=n - 1)
+    return z_p * np.sqrt((n - 1) * (1 + 1 / n) / chi2_val)
+
+
 def k_factor(n: int, p: float, confidence: float,
-             side: str = 'two-sided') -> float:
+             side: str = 'two-sided', method: str = 'exact') -> float:
     """
     Berechnet den k-Faktor für ein Toleranzintervall unter Normalverteilung.
 
     Einseitig:  Exakte Lösung über nichtzentrale t-Verteilung.
                 P(T_{n-1, delta=z_p*sqrt(n)} <= k*sqrt(n)) = confidence
 
-    Zweiseitig: Approximation nach Howe (1969) / ISO 16269:
-                Löse nach k, sodass die Abdeckung p mit Konfidenz (1-alpha) erreicht wird.
+    Zweiseitig: method='exact' (Standard ab v1.4.0): exakter Faktor nach
+                Odeh/Owen, d. h. k löst confidence_two_sided_normal(k) = confidence.
+                Stimmt mit Meeker/Hahn/Escobar (2017) Tab. J.5a/b und
+                ISO 16269-6:2014 Anh. F überein.
+                method='howe': Howe-Näherung (bis v1.3.0 Standard; leicht zu klein,
+                d. h. Konfidenz leicht unter dem Nennwert).
     """
+    if n < 2:
+        raise ValueError("k-Faktor benötigt n >= 2.")
     if side in ('lower', 'upper'):
         # Einseitig: exakt über nichtzentrale t-Verteilung
         z_p = stats.norm.ppf(p)
         delta = z_p * np.sqrt(n)
         # k * sqrt(n) = t_{n-1, 1-alpha, delta}
         k = stats.nct.ppf(confidence, df=n-1, nc=delta) / np.sqrt(n)
-        return k
-    else:
-        # Zweiseitig: Approximation
-        # Verwende die Wald-Wolfowitz-Approximation / Howe
-        z_p = stats.norm.ppf((1 + p) / 2)
-        chi2_val = stats.chi2.ppf(1 - confidence, df=n-1)  # unteres Quantil
+        return float(k)
+    if method == 'howe':
+        return float(k_factor_howe(n, p, confidence))
+    if method != 'exact':
+        raise ValueError(f"Unbekannte k-Faktor-Methode '{method}'.")
 
-        # Einfache Approximation (gut für n >= 10):
-        # k = z_p * sqrt((n-1) * n) / sqrt(chi2_val * n)  ... nicht ganz
-        # Besser: iterative Lösung
-        # Verwende Howe's Approximation:
-        # k = z_p * sqrt( (n-1) * (1 + 1/n) / chi2_val )
-        k = z_p * np.sqrt((n - 1) * (1 + 1/n) / chi2_val)
-        return k
+    def f(k):
+        return confidence_two_sided_normal(k, n, p) - confidence
+
+    lo, hi = 1e-6, 2.0
+    while f(hi) < 0:
+        lo, hi = hi, 2 * hi
+    return float(brentq(f, lo, hi, xtol=1e-12))
 
 
 def normal_ti(data: np.ndarray, p: float = 0.95,
@@ -311,7 +354,7 @@ def lognormal_ti(data: np.ndarray, p: float = 0.95,
 
 
 # ─────────────────────────────────────────────────────────────
-# 3b. Weibull-Toleranzintervall (parametrischer Bootstrap)
+# 3b. Weibull-Toleranzintervall (Pivotmethode, Monte-Carlo)
 # ─────────────────────────────────────────────────────────────
 
 def weibull_gof(data: np.ndarray, alpha: float = 0.05):
@@ -364,116 +407,193 @@ def weibull_gof(data: np.ndarray, alpha: float = 0.05):
     return c, scale, ks_stat, mc_p
 
 
+def _sev_mle(y: np.ndarray, max_iter: int = 100):
+    """
+    Vektorisierte ML-Schätzung (mu, sigma) der Extremwertverteilung (kleinster Wert)
+    für log-transformierte Weibull-Daten; jede Zeile von y ist eine Stichprobe.
+    Entspricht dem Weibull-MLE mit loc=0: shape = 1/sigma, scale = exp(mu).
+    """
+    y = np.atleast_2d(np.asarray(y, dtype=float))
+    m = y.mean(axis=1, keepdims=True)
+    s = y.std(axis=1, keepdims=True)
+    if np.any(s <= 0):
+        raise ValueError("Weibull-Fit nicht möglich: alle Werte gleich.")
+    z = (y - m) / s
+    zbar = z.mean(axis=1, keepdims=True)
+    c = np.full((y.shape[0], 1), 1.2825)      # Start: 1/sigma ≈ π/(√6·sd)
+    for _ in range(max_iter):
+        cz = c * z
+        cz -= cz.max(axis=1, keepdims=True)
+        w = np.exp(cz)
+        s0 = w.sum(axis=1, keepdims=True)
+        s1 = (w * z).sum(axis=1, keepdims=True)
+        s2 = (w * z * z).sum(axis=1, keepdims=True)
+        g = s1 / s0 - 1 / c - zbar
+        h = s2 / s0 - (s1 / s0) ** 2 + 1 / c ** 2
+        step = g / h
+        c = np.maximum(c - step, c / 4)
+        if np.max(np.abs(step / c)) < 1e-12:
+            break
+    cz = c * z
+    mx = cz.max(axis=1, keepdims=True)
+    mu_z = (np.log(np.exp(cz - mx).mean(axis=1, keepdims=True)) + mx) / c
+    return (m + s * mu_z)[:, 0], (s / c)[:, 0]
+
+
+def _sev_quantile(q):
+    """Quantil der Standard-Extremwertverteilung (kleinster Wert): log(-log(1-q))."""
+    return np.log(-np.log1p(-q))
+
+
+def _sev_cdf(y):
+    return -np.expm1(-np.exp(y))
+
+
+def _simulate_sev_mle(n: int, n_sim: int, rng) -> tuple:
+    """ML-Schätzer aus n_sim Standard-SEV-Stichproben (mu=0, sigma=1) der Größe n."""
+    mus, sigmas = [], []
+    chunk = max(1, 2_000_000 // n)
+    done = 0
+    while done < n_sim:
+        m = min(chunk, n_sim - done)
+        y = np.log(rng.standard_exponential((m, n)))   # log Exp(1) ~ SEV(0, 1)
+        mu, sg = _sev_mle(y)
+        mus.append(mu)
+        sigmas.append(sg)
+        done += m
+    return np.concatenate(mus), np.concatenate(sigmas)
+
+
+_WEIBULL_FACTOR_CACHE: dict = {}
+
+
+def weibull_factors(n: int, p: float, confidence: float, side: str,
+                    n_sim: int = 20000, seed: int = 20260215) -> dict:
+    """
+    Toleranzfaktoren für Weibull-Daten (vollständige, unzensierte Stichprobe)
+    nach der Pivotmethode für Log-Location-Scale-Verteilungen.
+
+    Mit y = log(x) ~ SEV(mu, sigma) und ML-Schätzern (mû, σ̂) ist
+    T_q = (y_q − mû)/σ̂ eine Pivotgröße: ihre Verteilung hängt nicht von
+    (mu, sigma) ab und wird durch Simulation aus SEV(0, 1) bestimmt.
+
+    Rückgabe: Faktoren a, b mit  L = exp(mû + a·σ̂),  U = exp(mû + b·σ̂).
+
+    Einseitig: a bzw. b ist das (1−γ)- bzw. γ-Quantil von T_q (exakt bis auf
+    Monte-Carlo-Fehler).
+    Zweiseitig: a = (1−γ')-Quantil von T_{(1−p)/2}, b = γ'-Quantil von T_{(1+p)/2};
+    γ' wird an einer zweiten, unabhängigen Simulation so kalibriert, dass
+    P(Inhalt von [L, U] >= p) = γ gilt (Inhalt ist ebenfalls pivotal).
+    """
+    key = (n, p, confidence, side, n_sim, seed)
+    if key in _WEIBULL_FACTOR_CACHE:
+        return _WEIBULL_FACTOR_CACHE[key]
+    rng = np.random.default_rng(seed)
+    m1, s1 = _simulate_sev_mle(n, n_sim, rng)
+    res = {'n_sim': n_sim, 'seed': seed}
+    if side == 'upper':
+        t = (_sev_quantile(p) - m1) / s1
+        res['b'] = float(np.quantile(t, confidence))
+    elif side == 'lower':
+        t = (_sev_quantile(1 - p) - m1) / s1
+        res['a'] = float(np.quantile(t, 1 - confidence))
+    else:
+        t_lo = (_sev_quantile((1 - p) / 2) - m1) / s1
+        t_hi = (_sev_quantile((1 + p) / 2) - m1) / s1
+        m2, s2 = _simulate_sev_mle(n, n_sim, rng)
+
+        def cover(g):
+            a = np.quantile(t_lo, 1 - g)
+            b = np.quantile(t_hi, g)
+            content = _sev_cdf(m2 + s2 * b) - _sev_cdf(m2 + s2 * a)
+            return np.mean(content >= p), a, b
+
+        # cover(g) steigt monoton in g. Die Einzelkonfidenz γ' kann unter γ liegen,
+        # da der Inhalt auch dann >= p sein kann, wenn eine Quantilgrenze verfehlt wird.
+        lo, hi = 0.5, 1 - (1 - confidence) / 2
+        while cover(lo)[0] >= confidence and lo > 1e-3:
+            lo = lo / 2
+        while cover(hi)[0] < confidence and hi < 1 - 1e-6:
+            hi = 1 - (1 - hi) / 2
+        for _ in range(50):
+            mid = 0.5 * (lo + hi)
+            if cover(mid)[0] >= confidence:
+                hi = mid
+            else:
+                lo = mid
+        c_ach, a, b = cover(hi)
+        res.update(a=float(a), b=float(b), gamma_einzel=float(hi),
+                   konfidenz_kalibrierung=float(c_ach))
+    _WEIBULL_FACTOR_CACHE[key] = res
+    return res
+
+
 def weibull_ti(data: np.ndarray, p: float = 0.95,
                confidence: float = 0.95,
                side: str = 'two-sided',
-               n_bootstrap: int = 2000) -> ToleranceResult:
+               n_sim: int = 20000) -> ToleranceResult:
     """
-    Toleranzintervall unter Weibull-Annahme via parametrischem Bootstrap.
+    Toleranzintervall unter Weibull-Annahme (loc = 0, vollständige Daten).
 
-    Vorgehen:
-    1. Fitte Weibull(c, λ) an Daten (MLE, loc=0)
-    2. Generiere n_bootstrap Stichproben der Größe n aus Weibull(c, λ)
-    3. Fitte jede Bootstrap-Stichprobe neu → c*, λ*
-    4. Berechne die relevanten Quantile aus jeder Bootstrap-Verteilung
-    5. Bestimme Konfidenzgrenzen aus der Bootstrap-Verteilung der Quantile
+    Verfahren (ab v1.4.0): Pivotmethode für Log-Location-Scale-Verteilungen,
+    Faktoren per Monte-Carlo-Simulation (siehe weibull_factors). Die Konfidenz
+    ist bis auf den Monte-Carlo-Fehler exakt.
 
-    Für Lebensdauerdaten das natürliche Modell.
+    Bis v1.3.0 wurde ein Perzentil-Bootstrap verwendet; dessen tatsächliche
+    Konfidenz lag in Simulationen deutlich unter dem Nennwert
+    (z. B. n=10, p=0.90, 95 %, einseitig oben: ca. 79 %).
     """
+    data = np.asarray(data, dtype=float)
     n = len(data)
     if np.any(data <= 0):
         raise ValueError("Weibull-TI erfordert strikt positive Daten.")
+    if n < 3:
+        raise ValueError("Weibull-TI benötigt mindestens 3 Messwerte.")
 
-    # MLE-Fit
-    c, _, scale = stats.weibull_min.fit(data, floc=0)
+    mu_hat, sigma_hat = _sev_mle(np.log(data))
+    mu_hat, sigma_hat = float(mu_hat[0]), float(sigma_hat[0])
+    c, scale = 1 / sigma_hat, float(np.exp(mu_hat))
 
-    alpha_ci = 1 - confidence
-    rng = np.random.default_rng(seed=123)
-
-    if side == 'two-sided':
-        q_lo_target = (1 - p) / 2      # z.B. 0.025 für p=0.95
-        q_hi_target = (1 + p) / 2      # z.B. 0.975
-
-        boot_lo = np.empty(n_bootstrap)
-        boot_hi = np.empty(n_bootstrap)
-
-        for i in range(n_bootstrap):
-            sim = stats.weibull_min.rvs(c, loc=0, scale=scale, size=n,
-                                         random_state=rng)
-            try:
-                c_b, _, s_b = stats.weibull_min.fit(sim, floc=0)
-                boot_lo[i] = stats.weibull_min.ppf(q_lo_target, c_b,
-                                                     loc=0, scale=s_b)
-                boot_hi[i] = stats.weibull_min.ppf(q_hi_target, c_b,
-                                                     loc=0, scale=s_b)
-            except Exception:
-                boot_lo[i] = np.nan
-                boot_hi[i] = np.nan
-
-        boot_lo = boot_lo[~np.isnan(boot_lo)]
-        boot_hi = boot_hi[~np.isnan(boot_hi)]
-
-        # Konservative Grenzen: unteres Ende von lower, oberes Ende von upper
-        lower = np.percentile(boot_lo, alpha_ci / 2 * 100)
-        upper = np.percentile(boot_hi, (1 - alpha_ci / 2) * 100)
-
-    elif side == 'upper':
-        boot_q = np.empty(n_bootstrap)
-        for i in range(n_bootstrap):
-            sim = stats.weibull_min.rvs(c, loc=0, scale=scale, size=n,
-                                         random_state=rng)
-            try:
-                c_b, _, s_b = stats.weibull_min.fit(sim, floc=0)
-                boot_q[i] = stats.weibull_min.ppf(p, c_b, loc=0, scale=s_b)
-            except Exception:
-                boot_q[i] = np.nan
-
-        boot_q = boot_q[~np.isnan(boot_q)]
+    fac = weibull_factors(n, p, confidence, side, n_sim=n_sim)
+    lower = float(np.exp(mu_hat + fac['a'] * sigma_hat)) if 'a' in fac else None
+    upper = float(np.exp(mu_hat + fac['b'] * sigma_hat)) if 'b' in fac else None
+    if side == 'upper':
         lower = None
-        upper = np.percentile(boot_q, confidence * 100)
-
-    else:  # lower
-        boot_q = np.empty(n_bootstrap)
-        for i in range(n_bootstrap):
-            sim = stats.weibull_min.rvs(c, loc=0, scale=scale, size=n,
-                                         random_state=rng)
-            try:
-                c_b, _, s_b = stats.weibull_min.fit(sim, floc=0)
-                boot_q[i] = stats.weibull_min.ppf(1 - p, c_b,
-                                                    loc=0, scale=s_b)
-            except Exception:
-                boot_q[i] = np.nan
-
-        boot_q = boot_q[~np.isnan(boot_q)]
-        lower = np.percentile(boot_q, (1 - confidence) * 100)
+    elif side == 'lower':
         upper = None
 
-    # Punkt-Schätzungen der Quantile (aus Original-Fit)
-    q_lo_point = stats.weibull_min.ppf((1-p)/2, c, loc=0, scale=scale)
-    q_hi_point = stats.weibull_min.ppf((1+p)/2, c, loc=0, scale=scale)
-
-    # GoF
     ks_stat, ks_p = stats.kstest(data, 'weibull_min', args=(c, 0, scale))
+    mc_se = np.sqrt(confidence * (1 - confidence) / fac['n_sim'])
+
+    details = {
+        'shape_c': f'{c:.4f}',
+        'scale_lambda': f'{scale:.6g}',
+        'n_simulation': fac['n_sim'],
+        'mc_standardfehler_konfidenz': f'{mc_se:.4f}',
+        'ks_stat': f'{ks_stat:.4f}',
+        'ks_p_raw': f'{ks_p:.4f}',
+    }
+    if 'gamma_einzel' in fac:
+        details['einzel_konfidenz_quantilgrenzen'] = f"{fac['gamma_einzel']:.4f}"
 
     return ToleranceResult(
-        method='Weibull (parametrischer Bootstrap)',
+        method='Weibull (Pivotmethode, Monte-Carlo)',
         lower=lower, upper=upper,
         coverage=p, confidence=confidence,
         side=side, n=n,
-        details={
-            'shape_c': f'{c:.4f}',
-            'scale_lambda': f'{scale:.6g}',
-            'quantil_punktschätzung': f'[{q_lo_point:.6g}, {q_hi_point:.6g}]',
-            'n_bootstrap': n_bootstrap,
-            'ks_stat': f'{ks_stat:.4f}',
-            'ks_p_raw': f'{ks_p:.4f}',
-        }
+        details=details,
     )
 
 
 # ─────────────────────────────────────────────────────────────
 # 4. Automatische Methoden-Auswahl
 # ─────────────────────────────────────────────────────────────
+
+_HINWEIS_MODELLWAHL = (
+    'Verteilung per Anpassungstest an denselben Daten gewählt; die Konfidenz gilt '
+    'nur, wenn das Modell zutrifft (nicht abgelehnt ≠ nachgewiesen, v. a. bei kleinem n).'
+)
+
 
 def auto_tolerance_interval(
     data,
@@ -490,7 +610,7 @@ def auto_tolerance_interval(
     Entscheidungslogik (parametrisch zuerst, bei method='auto'):
     1. Shapiro-Wilk p >= alpha auf Rohdaten? → Normal-TI
     2. Daten > 0 und Shapiro-Wilk p >= alpha auf log(Daten)? → Lognormal-TI
-    3. Daten > 0 und Weibull-GoF p >= alpha? → Weibull-TI (Bootstrap)
+    3. Daten > 0 und Weibull-GoF p >= alpha? → Weibull-TI (Pivotmethode)
     4. n >= n_min für verteilungsfrei? → verteilungsfrei (Ordnungsstatistiken)
     5. Sonst → Normal-TI mit Warnung (Fallback)
 
@@ -498,8 +618,13 @@ def auto_tolerance_interval(
     liefern engere Intervalle als das verteilungsfreie Verfahren, das
     bei n ≈ n_min nur die Extremwerte verwenden kann. Verteilungsfrei
     kommt erst zum Zug, wenn keine Verteilung passt UND genug Daten
-    vorhanden sind, damit die Fensteroptimierung innere
-    Ordnungsstatistiken wählen kann.
+    vorhanden sind.
+
+    Wichtig: Die Modellwahl erfolgt anhand derselben Daten (Vortest). Ein
+    nicht abgelehnter Anpassungstest ist kein Nachweis der Verteilung,
+    besonders bei kleinem n. Die angegebene Konfidenz gilt nur unter der
+    Annahme, dass das gewählte Modell zutrifft. Das Ergebnis enthält dazu
+    den Eintrag details['hinweis_modellwahl'].
 
     Parameters
     ----------
@@ -553,7 +678,7 @@ def auto_tolerance_interval(
         elif method == 'weibull':
             if np.any(data <= 0):
                 raise ValueError("Weibull erfordert strikt positive Daten.")
-            log("Erzwungen: Weibull (parametrischer Bootstrap)")
+            log("Erzwungen: Weibull (Pivotmethode)")
             result = weibull_ti(data, p, confidence, side)
         elif method == 'distribution_free':
             min_n = min_n_distribution_free(p, confidence, side)
@@ -591,6 +716,7 @@ def auto_tolerance_interval(
         if sw_p >= alpha_shapiro:
             log(f"✓ Normalverteilung nicht abgelehnt (p={sw_p:.4f} >= {alpha_shapiro})")
             result = normal_ti(data, p, confidence, side)
+            result.details['hinweis_modellwahl'] = _HINWEIS_MODELLWAHL
             if verbose:
                 print(f"\n{result}")
             return result
@@ -607,6 +733,7 @@ def auto_tolerance_interval(
         if sw_p_log >= alpha_shapiro:
             log(f"✓ Lognormalverteilung nicht abgelehnt (p={sw_p_log:.4f} >= {alpha_shapiro})")
             result = lognormal_ti(data, p, confidence, side)
+            result.details['hinweis_modellwahl'] = _HINWEIS_MODELLWAHL
             if verbose:
                 print(f"\n{result}")
             return result
@@ -626,6 +753,7 @@ def auto_tolerance_interval(
                 log(f"✓ Weibull-Verteilung nicht abgelehnt "
                     f"(MC-p={wb_p:.4f} >= {alpha_shapiro})")
                 result = weibull_ti(data, p, confidence, side)
+                result.details['hinweis_modellwahl'] = _HINWEIS_MODELLWAHL
                 if verbose:
                     print(f"\n{result}")
                 return result

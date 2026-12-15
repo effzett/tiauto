@@ -26,15 +26,18 @@ from PySide6.QtCore import Qt, QLocale, QUrl
 from PySide6.QtGui import QFont, QAction, QKeySequence, QDesktopServices
 
 # Toleranzintervall-Logik importieren
+from src import __version__
 from src.tolerance_intervals import (
     auto_tolerance_interval, print_min_n_table, min_n_distribution_free,
 )
+from src.data_input import parse_values, strip_header
 
 
 class ToleranceIntervalApp(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Toleranzintervall-Rechner v1.3.0")
+        self.setWindowTitle(f"Toleranzintervall-Rechner v{__version__}")
+        self.last_calc = None  # Eingaben/Ergebnis der letzten Berechnung (für Report)
         self.setMinimumSize(900, 700)
         self.setup_ui()
         self.setup_menu()
@@ -206,14 +209,14 @@ class ToleranceIntervalApp(QMainWindow):
             "Verteilungsfrei",
             "Normal (k-Faktor)",
             "Lognormal",
-            "Weibull (Bootstrap)",
+            "Weibull (Pivotmethode)",
         ])
         self.method_combo.setToolTip(
             "Automatisch: Beste Methode wird gewählt\n"
             "Verteilungsfrei: Ordnungsstatistiken (braucht viele Daten)\n"
             "Normal: k-Faktor-Methode\n"
             "Lognormal: k-Faktor auf log-Skala\n"
-            "Weibull: Parametrischer Bootstrap"
+            "Weibull: Pivotmethode (Monte-Carlo, exakt für vollständige Daten)"
         )
         param_layout.addWidget(self.method_combo, row, 1)
 
@@ -357,39 +360,12 @@ class ToleranceIntervalApp(QMainWindow):
             self.min_n_label.setText("")
 
     def parse_data(self) -> np.ndarray:
-        """Parst die Eingabe – flexibel: Zeilen, Komma, Semikolon, Tab."""
-        text = self.data_input.toPlainText().strip()
-        if not text:
-            raise ValueError("Keine Daten eingegeben.")
-
-        # Semikolon und Tab durch Komma ersetzen, dann splitten
-        text = text.replace(';', ',').replace('\t', ',')
-        # Deutsches Dezimalkomma → Punkt (nur wenn kein Punkt im Wert)
-        # Zeilenweise verarbeiten
-        values = []
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            parts = [p.strip() for p in line.split(',')]
-            for part in parts:
-                if not part:
-                    continue
-                # Versuche deutsche Notation (Komma als Dezimaltrenner)
-                # nur wenn kein Punkt vorhanden
-                try:
-                    values.append(float(part))
-                except ValueError:
-                    # Versuch: deutsches Format 4,2 → 4.2
-                    try:
-                        values.append(float(part.replace(',', '.')))
-                    except ValueError:
-                        raise ValueError(f"Kann '{part}' nicht als Zahl lesen.")
-
+        """Parst die Eingabe (Regeln siehe src/data_input.py)."""
+        values, info = parse_values(self.data_input.toPlainText())
+        self.parse_info = info
         if len(values) < 2:
             raise ValueError(f"Mindestens 2 Messwerte nötig, habe {len(values)}.")
-
-        return np.array(values)
+        return values
 
     # ── Aktionen ──────────────────────────────────────────────
 
@@ -424,6 +400,17 @@ class ToleranceIntervalApp(QMainWindow):
             sys.stdout = old_stdout
 
         self.result_text.setPlainText(buf.getvalue())
+        # Eingaben der Berechnung festhalten: Der Report nutzt genau diese,
+        # auch wenn danach Felder geändert werden.
+        self.last_calc = {
+            'data': data.copy(),
+            'input_text': self.data_input.toPlainText(),
+            'p': p, 'conf': conf,
+            'side_text': self.side_combo.currentText(),
+            'method_text': self.method_combo.currentText(),
+            'alpha': alpha,
+            'result_method': result.method,
+        }
 
         # Deskriptive Statistik
         stats_lines = [
@@ -457,7 +444,8 @@ class ToleranceIntervalApp(QMainWindow):
         self.stats_text.setPlainText("\n".join(stats_lines))
 
         self.statusBar().showMessage(
-            f"Berechnung abgeschlossen – Methode: {result.method}", 5000
+            f"Berechnung abgeschlossen – Methode: {result.method} "
+            f"– Eingabe: {getattr(self, 'parse_info', '')}", 8000
         )
 
     def load_csv(self):
@@ -470,18 +458,12 @@ class ToleranceIntervalApp(QMainWindow):
 
         try:
             # Versuche die Datei zu lesen
-            text = Path(path).read_text(encoding='utf-8')
-            # Prüfe ob Header vorhanden (erste Zeile nicht-numerisch)
-            lines = [l.strip() for l in text.splitlines() if l.strip()]
-            if lines:
-                first = lines[0].replace(';', ',').replace('\t', ',')
-                parts = first.split(',')
-                try:
-                    float(parts[0])
-                except ValueError:
-                    # Header überspringen
-                    lines = lines[1:]
-
+            try:
+                text = Path(path).read_text(encoding='utf-8-sig')
+            except UnicodeDecodeError:
+                # Deutsches Excel speichert CSV oft als Windows-1252
+                text = Path(path).read_text(encoding='cp1252')
+            lines = strip_header(text).splitlines()
             self.data_input.setPlainText("\n".join(lines))
             self.statusBar().showMessage(f"Geladen: {path}", 3000)
         except Exception as e:
@@ -539,11 +521,22 @@ class ToleranceIntervalApp(QMainWindow):
             )
             return
 
-        try:
-            data = self.parse_data()
-        except ValueError as e:
-            QMessageBox.warning(self, "Keine Daten", str(e))
+        if self.last_calc is None:
+            QMessageBox.information(
+                self, "Kein Ergebnis",
+                "Bitte zuerst Berechnung durchführen."
+            )
             return
+        if self.data_input.toPlainText() != self.last_calc['input_text']:
+            if QMessageBox.question(
+                self, "Daten geändert",
+                "Die Daten wurden seit der letzten Berechnung geändert.\n"
+                "Der Report enthält die Daten und Einstellungen der letzten "
+                "Berechnung. Trotzdem fortfahren?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            ) != QMessageBox.Yes:
+                return
+        data = self.last_calc['data']
 
         # Rohdaten optional?
         include_raw = QMessageBox.question(
@@ -624,10 +617,9 @@ class ToleranceIntervalApp(QMainWindow):
 
         # ── Titel ──
         story.append(Paragraph("Toleranzintervall – Report", styles['RTitle']))
-        p_val = self.p_spin.value()
-        conf_val = self.conf_spin.value()
-        side_text = self.side_combo.currentText()
-        method_text = self.method_combo.currentText()
+        lc = self.last_calc
+        p_val, conf_val = lc['p'], lc['conf']
+        side_text, method_text = lc['side_text'], lc['method_text']
         story.append(Paragraph(
             f"Erstellt: {datetime.now():%d.%m.%Y %H:%M} · "
             f"n={len(data)} · p={p_val:.3f} · Konfidenz={conf_val:.3f} · "
@@ -721,6 +713,10 @@ class ToleranceIntervalApp(QMainWindow):
             "=" * 60,
             "Toleranzintervall – Report",
             f"Erstellt: {datetime.now():%d.%m.%Y %H:%M}",
+            (f"n={len(data)} · p={self.last_calc['p']:.3f} · "
+             f"Konfidenz={self.last_calc['conf']:.3f} · {self.last_calc['side_text']} · "
+             f"Methode: {self.last_calc['method_text']} · Version {__version__}")
+            if self.last_calc else f"Version {__version__}",
             "=" * 60,
             "",
             "ERGEBNIS UND ENTSCHEIDUNGSLOG",
@@ -795,10 +791,13 @@ class ToleranceIntervalApp(QMainWindow):
             "<ol>"
             "<li>Shapiro-Wilk OK → Normal (k-Faktor)</li>"
             "<li>Shapiro-Wilk auf log(x) OK → Lognormal</li>"
-            "<li>Weibull-GoF OK → Weibull (parametr. Bootstrap)</li>"
+            "<li>Weibull-GoF OK → Weibull (Pivotmethode)</li>"
             "<li>n ausreichend → Verteilungsfrei (Ordnungsstatistiken)</li>"
             "<li>Sonst → Normal als Fallback (mit Warnung)</li>"
             "</ol>"
+            "<p>Die Konfidenz gilt nur, wenn die gewählte Verteilung zutrifft; "
+            "ein nicht abgelehnter Test ist kein Nachweis.</p>"
+            f"<p>Version {__version__}</p>"
             "<p><i>Frank Zimmermann – 2026</i></p>"
         )
 

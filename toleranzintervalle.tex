@@ -91,12 +91,11 @@ Toleranzintervall-Rechners. Ausgehend von der Abgrenzung zu
 Konfidenzintervallen und Prädiktionsintervallen werden vier Verfahren
 entwickelt: verteilungsfrei (Ordnungsstatistiken), normalverteilt
 ($k$-Faktor), lognormalverteilt (Transformation) und
-Weibull-basiert (parametrischer Bootstrap). Für das verteilungsfreie
-Verfahren wird eine Optimierung vorgestellt, die durch Verschieben
-eines gleitenden Fensters über die Ordnungsstatistiken das engste
-Intervall bei gegebener Konfidenz findet -- eine Verbesserung
-gegenüber dem in der Standardliteratur (Meeker et~al., 2017)
-beschriebenen symmetrischen Ansatz. Ein Entscheidungsalgorithmus
+Weibull-basiert (Pivotmethode mit Monte-Carlo-Simulation). Für das
+verteilungsfreie Verfahren werden die Ordnungsstatistiken vorab und
+möglichst symmetrisch festgelegt (Meeker et~al., 2017); es wird gezeigt,
+warum eine Auswahl des engsten Fensters anhand der Daten die Konfidenz
+verletzt (Korrektur in Version~1.4.0). Ein Entscheidungsalgorithmus
 wählt automatisch das geeignete Verfahren anhand von Stichprobenumfang und
 Verteilungstests aus. Die Implementierung erfolgt in Python mit
 PySide6-Oberfläche.}
@@ -211,8 +210,9 @@ ist. Dies entspricht der Binomial-CDF: $\mathrm{CPTI} = F_{\mathrm{Binom}}(d-1;\
 
 \hinweis{Die Konfidenz hängt \textbf{nur vom Span $d = u - \ell$ ab},
 nicht von der Position $(\ell, u)$ innerhalb der sortierten Stichprobe.
-Diese Eigenschaft ist der Schlüssel zur weiter unten beschriebenen Optimierung
-(\cref{sec:optimierung}).}
+Das gilt aber nur, wenn $(\ell, u)$ \emph{vor} Betrachtung der Daten
+festgelegt wird; eine datenabhängige Wahl der Position verletzt die
+Konfidenz (\cref{sec:optimierung}).}
 
 Für den Spezialfall $\ell=1, u=n$ (äußerste Ordnungsstatistiken,
 $d = n-1$) vereinfacht sich die Formel:
@@ -255,82 +255,74 @@ $1-\alpha$ deutlich übersteigt, beschreibt Meeker eine
 gewichteten Durchschnitt zwischen dem konservativen und dem
 nichtkonservativen Randpaar.
 
-Dieser Ansatz hat zwei Nachteile:
-\begin{enumerate}[leftmargin=*]
-    \item \textbf{Symmetrische Aufteilung:} Bei schiefen Verteilungen
-    liegt die Datenspannweite nicht symmetrisch um das Zentrum. Das
-    symmetrische Trimmen kann ein unnötig breites Intervall ergeben.
-    \item \textbf{Interpolation:} Die Interpolation zwischen konservativem
-    und nichtkonservativem Intervall ist nicht mehr streng verteilungsfrei
-    und kann das Intervall sogar \emph{breiter} machen als das konservative
-    Ergebnis (siehe \cref{sec:vergleich_meeker}).
-\end{enumerate}
+Das Programm verwendet ab Version~1.4.0 das symmetrische Trimmen
+ohne Interpolation (\cref{satz:opt_df}). Bei schiefen Verteilungen
+kann ein asymmetrisches Rangpaar ein schmaleres Intervall liefern; es
+muss dann aber \emph{vorab} festgelegt werden (z.\,B.\ aus Vorwissen
+über die Schiefe), nicht anhand der vorliegenden Messwerte.
 
-\subsection{Optimierung: Gleitendes Fenster}
+\subsection{Warum kein gleitendes Fenster?}
 \label{sec:optimierung}
 
-Da die Konfidenz gemäß \cref{satz:cpti} ausschließlich vom Span $d$
-abhängt, kann man das Fenster $[\ell, \ell + d]$ über alle zulässigen
-Positionen $\ell = 1, \ldots, n - d$ verschieben und dasjenige wählen,
-für das die Intervallbreite $x_{(\ell+d)} - x_{(\ell)}$ minimal wird.
+Bis Version~1.3.0 verwendete das Programm eine scheinbare Optimierung:
+Da die Konfidenz gemäß \cref{satz:cpti} nur vom Span $d$ abhängt,
+wurde das Fenster $[\ell, \ell + d]$ über alle Positionen verschoben
+und dasjenige mit der kleinsten Breite $x_{(\ell+d)} - x_{(\ell)}$
+gewählt. \textbf{Das ist statistisch nicht zulässig.}
 
-\begin{satz}[Optimales verteilungsfreies TI]
+\Cref{satz:cpti} gilt für Ränge $\ell, u$, die \emph{vor} Betrachtung
+der Daten festgelegt werden. Hängt $\ell^*$ von den Messwerten ab, ist
+$[x_{(\ell^*)}, x_{(\ell^*+d)}]$ das Minimum über mehrere Kandidaten;
+sein Inhalt ist stochastisch kleiner als der eines festen Fensters, und
+die tatsächliche Konfidenz sinkt unter
+$F_{\mathrm{Binom}}(d-1;\,n,\,p)$. Simulation mit normalverteilten
+Daten ($p=0.90$, $1-\alpha=0.95$, je 20\,000 Läufe):
+
+\begin{table}[H]
+\centering
+\caption{Tatsächliche Konfidenz der Fensterwahl (bis v1.3.0)}
+\label{tab:fenster_sim}
+\small
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$n$ & $d$ & angezeigt & tatsächlich \\
+\midrule
+100 & 96  & 97.6\,\% & 95.4\,\% \\
+150 & 142 & 96.9\,\% & 93.1\,\% \\
+300 & 279 & 95.4\,\% & 88.8\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ab Version~1.4.0 werden die Ränge nur aus $n$, $p$ und $1-\alpha$
+bestimmt:
+\begin{satz}[Verteilungsfreies TI mit festen Rängen]
 \label{satz:opt_df}
 Sei $d^*$ der minimale Span mit
-$F_{\mathrm{Binom}}(d^* - 1;\, n,\, p) \geq 1 - \alpha$,
-und sei
+$F_{\mathrm{Binom}}(d^* - 1;\, n,\, p) \geq 1 - \alpha$ und
 \[
-    \ell^* = \arg\min_{\ell \in \{1,\ldots,n-d^*\}}
-        \big(x_{(\ell + d^*)} - x_{(\ell)}\big).
+    \ell = \left\lfloor \frac{n + 1 - d^*}{2} \right\rfloor, \qquad
+    u = \ell + d^*.
 \]
-Dann ist $[x_{(\ell^*)},\; x_{(\ell^* + d^*)}]$ das engste
-verteilungsfreie $(p,\,1{-}\alpha)$-Toleranzintervall mit der
-Konfidenzgarantie:
-\[
-    \mathrm{CPTI}(n, \ell^*, \ell^* + d^*, p) = F_{\mathrm{Binom}}(d^* - 1;\, n,\, p) \geq 1-\alpha
-\]
+Dann ist $[x_{(\ell)},\; x_{(u)}]$ ein verteilungsfreies
+$(p,\,1{-}\alpha)$-Toleranzintervall mit
+$\mathrm{CPTI}(n, \ell, u, p) = F_{\mathrm{Binom}}(d^* - 1;\, n,\, p) \geq 1-\alpha$.
 \end{satz}
 
-\begin{proof}
-Die Konfidenz ist invariant unter Verschiebung des Fensters (da sie nur
-von $d$ abhängt). Also hat das verschobene Intervall exakt dieselbe
-statistische Garantie wie jedes andere Intervall mit gleichem $d$.
-Die Wahl von $\ell^*$ minimiert lediglich die Breite -- ein reiner
-Informationsgewinn ohne Verlust der Konfidenz.
-\end{proof}
-
-Der Algorithmus läuft in $O(n)$ -- ein einziger Durchlauf über die
-sortierten Daten genügt. Die Implementierung ist trivial:
-
-\begin{algorithm}
-\caption{Optimales verteilungsfreies TI}
-\label{alg:opt_df}
-\SetKwInOut{Input}{Eingabe}
-\SetKwInOut{Output}{Ausgabe}
-\Input{Sortierte Daten $x_{(1)}, \ldots, x_{(n)}$; Abdeckung $p$; Konfidenz $1-\alpha$}
-\Output{Optimales Intervall $[x_{(\ell^*)}, x_{(u^*)}]$}
-Finde $d^*$ als kleinstes $d$ mit $F_{\text{Binom}}(d-1; n, p) \geq 1-\alpha$\;
-$w^* \leftarrow \infty$; $\ell^* \leftarrow 1$\;
-\For{$\ell \leftarrow 1$ \KwTo $n - d^*$}{
-    $w \leftarrow x_{(\ell + d^*)} - x_{(\ell)}$\;
-    \lIf{$w < w^*$}{$w^* \leftarrow w$; $\ell^* \leftarrow \ell$}
-}
-\Return{$[x_{(\ell^*)}, x_{(\ell^* + d^*)}]$}
-\end{algorithm}
+Die Aufteilung entspricht dem symmetrischen Trimmen
+(\cref{sec:meeker_symm}); bei ungeradem $n+1-d^*$ wird oben ein Wert
+mehr entfernt.
 
 \subsection{Vergleich mit Meeker: Compound-Amount-Daten}
 \label{sec:vergleich_meeker}
 
 Als Testdaten verwenden wir die 100~Messwerte aus Meeker et~al.\
-(2017, Table~5.1): geordnete Konzentrationen (ppm) eines chemischen
-Prozesses, mit $x_{(1)} = 1.49$ und $x_{(100)} = 58.11$.
-Die Daten sind deutlich rechtsschief.
-
+(2017, Table~5.1) mit $x_{(1)} = 1.49$ und $x_{(100)} = 58.11$.
 Gesucht: zweiseitiges TI mit $p = 0.90$, $1-\alpha = 0.95$.
 
 \begin{table}[H]
 \centering
-\caption{Vergleich der Verfahren für die Meeker-Daten ($n=100$, $p=0.90$, $1-\alpha = 0.95$)}
+\caption{Meeker-Daten ($n=100$, $p=0.90$, $1-\alpha = 0.95$)}
 \label{tab:meeker_vergleich}
 \small
 \begin{tabular}{@{}lcccc@{}}
@@ -338,51 +330,16 @@ Gesucht: zweiseitiges TI mit $p = 0.90$, $1-\alpha = 0.95$.
 Methode & $\ell$ & $u$ & Konfidenz & Breite \\
 \midrule
 Naiv ($x_{(1)}, x_{(n)}$) & 1 & 100 & 99.97\% & 56.62 \\
-Meeker Ex.\,5.9 (symm.) & 2 & 98 & 97.63\% & 35.66 \\
-Meeker Ex.\,5.10 (interp.) & -- & -- & $\approx$\,95\% & 37.78 \\
-\textbf{Optimiert (unser)} & \textbf{1} & \textbf{97} & \textbf{97.63\%} & \textbf{31.75} \\
+Meeker Ex.\,5.9 und Programm ab v1.4.0 & 2 & 98 & 97.63\% & 35.66 \\
+Fensterwahl bis v1.3.0 (ungültig) & 1 & 97 & $<$\,97.63\% & 31.75 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Die Ergebnisse zeigen:
-
-\begin{enumerate}[leftmargin=*]
-    \item Der \textbf{naive Ansatz} ($\ell=1, u=100$) liefert zwar eine
-    Konfidenz von 99.97\%, ist aber mit einer Breite von 56.62 stark
-    überkonservativ -- die statistisch nicht genutzte Reservekonfidenz
-    ist verschwendete Information.
-
-    \item \textbf{Meeker Ex.\,5.9} trimmt symmetrisch ($\nu = 5 \Rightarrow \ell=2, u=98$)
-    und reduziert den Span auf $d = 96$ (CPTI $= 0.9763$). Das Intervall
-    $[1.66,\; 37.32]$ ist deutlich enger.
-
-    \item \textbf{Meeker Ex.\,5.10} interpoliert zwischen dem konservativen
-    und nichtkonservativen Intervall, um die Konfidenz auf genau 95\% zu
-    treffen. Paradoxerweise wird das Intervall dadurch \emph{breiter}
-    (37.78 statt 35.66), weil die Interpolation die obere Grenze
-    Richtung $x_{(99)} = 53.43$ zieht.
-
-    \item \textbf{Unsere Optimierung} nutzt denselben Span $d = 96$ wie
-    Meeker und hat identische Konfidenz (97.63\%), verschiebt aber das
-    Fenster nach $\ell = 1, u = 97$. Die obere Grenze fällt von 37.32
-    auf 33.24 -- eine \textbf{Reduktion der Intervallbreite um 11\%}.
-\end{enumerate}
-
-\hinweis{Bei symmetrischen Daten liefert die Optimierung dasselbe
-Ergebnis wie Meekers symmetrischer Ansatz. Der Vorteil zeigt sich
-gerade bei schiefen Verteilungen, wo die Extremwerte auf einer Seite
-konzentriert sind -- also genau dann, wenn man das verteilungsfreie
-Verfahren braucht, weil die Normalverteilung nicht passt.}
-
-Warum verwendet Meeker nicht diese Optimierung? Der Grund ist
-historisch: Das Tabellensystem (Table~J.11) wurde für die
-Taschenrechner-Ära entworfen, in der man einen Parameter $\nu$
-nachschlägt und symmetrisch aufteilt. Die Fenster-Optimierung
-braucht Zugriff auf die gesamten sortierten Daten und eine
-Schleife -- trivial für einen Rechner, aber nicht für Papier und
-Bleistift. In der zweiten Auflage (2017) wurde das Framework
-beibehalten, obwohl Meeker R verwendet.
+Das Programm liefert ab Version~1.4.0 dasselbe Ergebnis wie
+Meeker Ex.\,5.9: $[1.66,\; 37.32]$ mit CPTI $= 0.9763$. Das engere
+Intervall der Fensterwahl war nur scheinbar besser, weil seine
+Konfidenzangabe nicht galt (\cref{sec:optimierung}).
 
 \subsection{Einseitiges Intervall}
 
@@ -487,23 +444,35 @@ werden kann.
 
 \subsubsection{Zweiseitiger Fall}
 
-Der zweiseitige Fall ist analytisch komplexer. Eine gängige
-Approximation nach \textsc{Howe} (1969) lautet:
+Ab Version~1.4.0 wird der zweiseitige Faktor \emph{exakt} berechnet
+(Odeh/Owen). Mit $r(z)$ als Lösung von
+$\Phi(z + r) - \Phi(z - r) = p$ gilt für das Intervall
+$\xbar \pm k s$:
 
-\begin{satz}[$k$-Faktor, zweiseitig -- Howe-Approximation]
+\begin{satz}[$k$-Faktor, zweiseitig -- exakt]
 \label{satz:k_two}
 \begin{equation}
-    k = z_{(1+p)/2} \cdot
-    \sqrt{\frac{(n-1)\,(1 + 1/n)}{\chi^2_{1-\alpha,\,n-1}}}
+    1 - \alpha = 2 \int_0^\infty \sqrt{\frac{n}{2\pi}}\,
+    e^{-n z^2/2}\;
+    \Prob\!\left(\chi^2_{n-1} > \frac{(n-1)\, r(z)^2}{k^2}\right) dz
     \label{eq:k_two}
 \end{equation}
-wobei $\chi^2_{1-\alpha,\,n-1}$ das $(1-\alpha)$-Quantil der
-$\chi^2$-Verteilung mit $n-1$ Freiheitsgraden ist (unteres Quantil).
+Diese Gleichung wird numerisch nach $k$ gelöst
+(Gauß-Legendre-Integration mit 256 Knoten, Brent-Verfahren).
 \end{satz}
 
-Die Idee: Die Unsicherheit in $\xbar$ wird durch den Faktor
-$(1 + 1/n)$ berücksichtigt, die Unsicherheit in $s^2$ durch die
-$\chi^2$-Verteilung.
+Die Werte stimmen mit Meeker et~al.\ (2017, Tab.~J.5a/J.5b) und
+ISO~16269-6:2014 (Anhang~F) überein. Bis Version~1.3.0 wurde die
+Näherung nach \textsc{Howe} (1969) verwendet:
+\[
+    k_{\text{Howe}} = z_{(1+p)/2} \cdot
+    \sqrt{\frac{(n-1)\,(1 + 1/n)}{\chi^2_{\alpha,\,n-1}}},
+\]
+mit dem $\alpha$-Quantil (unteren Quantil) der $\chi^2$-Verteilung.
+Sie weicht vom exakten Wert meist nach unten ab (Konfidenz dann
+unter dem Nennwert), bei $p = 0.99$ teils nach oben; über die
+Tabellenwerte J.5a/J.5b reicht die Abweichung von $-4.4\,\%$ bis
+$+7.6\,\%$.
 
 \subsection{Verhalten des $k$-Faktors}
 
@@ -515,22 +484,21 @@ Werte.
 
 \begin{table}[H]
 \centering
-\caption{$k$-Faktoren für $p=0.95$, $1-\alpha=0.95$ (zweiseitig,
-Howe-Approximation)}
+\caption{$k$-Faktoren für $p=0.95$, $1-\alpha=0.95$ (zweiseitig)}
 \label{tab:k_values}
 \small
-\begin{tabular}{@{}cc@{}}
+\begin{tabular}{@{}ccc@{}}
 \toprule
-$n$ & $k$ \\
+$n$ & $k$ exakt & $k$ Howe \\
 \midrule
-5   & 4.4141 \\
-10  & 3.0793 \\
-15  & 2.7523 \\
-20  & 2.5836 \\
-30  & 2.4183 \\
-50  & 2.2689 \\
-100 & 2.1330 \\
-$\infty$ & 1.9600 \\
+5   & 5.0769 & 5.0935 \\
+10  & 3.3934 & 3.3819 \\
+15  & 2.9649 & 2.9548 \\
+20  & 2.7603 & 2.7523 \\
+30  & 2.5549 & 2.5496 \\
+50  & 2.3816 & 2.3788 \\
+100 & 2.2339 & 2.2328 \\
+$\infty$ & 1.9600 & 1.9600 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -670,8 +638,11 @@ Die Log-Likelihood ist:
     \label{eq:weibull_loglik}
 \end{equation}
 
-Die Maximierung erfolgt numerisch (z.\,B.\ über
-\texttt{scipy.stats.weibull\_min.fit}).
+Die Maximierung erfolgt numerisch: für den Anpassungstest über
+\texttt{scipy.stats.weibull\_min.fit}, für das Toleranzintervall über
+ein vektorisiertes Newton-Verfahren auf der Log-Skala (gleiches
+Ergebnis, aber schnell genug für die Simulation in
+\cref{sec:weibull_pivot}).
 
 \subsection{Anpassungstest}
 
@@ -702,39 +673,44 @@ Monte-Carlo-Korrektur} (Lilliefors-Ansatz):
 werden. Die Korrektur via Simulation ist essenziell
 (Lilliefors-Problem).}
 
-\subsection{Toleranzintervall via parametrischem Bootstrap}
+\subsection{Toleranzintervall via Pivotmethode}
+\label{sec:weibull_pivot}
 
-Für die Weibull-Verteilung existiert keine geschlossene Formel für
-den $k$-Faktor analog zum Normalfall. Stattdessen verwenden wir
-\emph{parametrischen Bootstrap}:
+Mit $y = \ln x$ folgt eine Weibull-verteilte Größe einer
+Extremwertverteilung (kleinster Wert) mit Lage $\mu = \ln\lambda$ und
+Skala $\sigma = 1/c$. Für die ML-Schätzer $(\hat\mu, \hat\sigma)$ ist
+\[
+    T_q = \frac{y_q - \hat\mu}{\hat\sigma}, \qquad
+    y_q = \mu + \sigma\,\ln\!\big(-\ln(1-q)\big),
+\]
+eine \emph{Pivotgröße}: Ihre Verteilung hängt nicht von $(\mu, \sigma)$
+ab. Sie wird einmal durch Simulation von $M = 20\,000$ Stichproben
+der Größe $n$ aus der Standardverteilung ($\mu = 0$, $\sigma = 1$)
+bestimmt (fester Startwert, reproduzierbar).
 
-\begin{enumerate}[nosep,leftmargin=*]
-    \item Fitte Weibull$(c, \lambda)$ an die Originaldaten
-    \item Für $b = 1, \ldots, B$ (typisch $B = 2000$):
-    \begin{enumerate}[nosep]
-        \item Generiere $n$ Werte aus Weibull$(\hat{c}, \hat{\lambda})$
-        \item Fitte neu: $\hat{c}^{(b)}, \hat{\lambda}^{(b)}$
-        \item Berechne die Zielquantile:
-            \begin{align}
-                q_L^{(b)} &= F^{-1}\!\left(\frac{1-p}{2};\,
-                    \hat{c}^{(b)}, \hat{\lambda}^{(b)}\right) \\
-                q_U^{(b)} &= F^{-1}\!\left(\frac{1+p}{2};\,
-                    \hat{c}^{(b)}, \hat{\lambda}^{(b)}\right)
-            \end{align}
-    \end{enumerate}
-    \item Die Konfidenzgrenzen des \TI{}s sind:
-        \begin{align}
-            L &= Q_{\alpha/2}\!\left(\{q_L^{(b)}\}_{b=1}^B\right) \\
-            U &= Q_{1-\alpha/2}\!\left(\{q_U^{(b)}\}_{b=1}^B\right)
-            \label{eq:bootstrap_bounds}
-        \end{align}
-        wobei $Q_\gamma$ das $\gamma$-Quantil der Bootstrap-Verteilung bezeichnet.
-\end{enumerate}
+\begin{itemize}[nosep,leftmargin=*]
+    \item \textbf{Oberes TI:} $U = \exp(\hat\mu + b\,\hat\sigma)$ mit
+          $b$ = $(1-\alpha)$-Quantil von $T_p$.
+    \item \textbf{Unteres TI:} $L = \exp(\hat\mu + a\,\hat\sigma)$ mit
+          $a$ = $\alpha$-Quantil von $T_{1-p}$.
+    \item \textbf{Zweiseitig:} $a$ = $(1-\gamma')$-Quantil von
+          $T_{(1-p)/2}$, $b$ = $\gamma'$-Quantil von $T_{(1+p)/2}$.
+          Die Einzelkonfidenz $\gamma'$ wird an einer zweiten,
+          unabhängigen Simulation so bestimmt, dass
+          $\Prob(F(U) - F(L) \geq p) = 1 - \alpha$ gilt; auch der
+          Inhalt ist pivotal.
+\end{itemize}
 
-Die Idee: Die Bootstrap-Verteilung der Quantilschätzer bildet die
-Parameterunsicherheit ab. Indem wir konservative Perzentile wählen
-(unteres Ende der unteren Grenze, oberes Ende der oberen), erhalten
-wir ein \TI{} mit der geforderten Konfidenz.
+Die Konfidenz ist bis auf den Monte-Carlo-Fehler
+($\approx\sqrt{(1-\alpha)\alpha/M} \approx 0.0015$) exakt. Das Verfahren
+setzt vollständige, unzensierte Daten und $\mathrm{loc} = 0$ voraus.
+
+\warnung{Bis Version~1.3.0 wurde ein Perzentil-Bootstrap verwendet
+(Perzentile der Bootstrap-Verteilung der Quantilschätzer als Grenzen).
+Simulationen zeigen für $p = 0.90$, $1-\alpha = 0.95$ eine deutlich zu
+geringe tatsächliche Konfidenz: einseitig oben $78.7\,\%$ ($n=10$) bzw.\
+$88.1\,\%$ ($n=50$), zweiseitig $84.3\,\%$ ($n=10$). Die Pivotmethode
+erreicht in denselben Fällen $94.7$ bis $95.2\,\%$.}
 
 \subsection{Weibull-Quantilfunktion}
 
@@ -744,7 +720,7 @@ Die Quantilfunktion der Weibull-Verteilung hat eine geschlossene Form:
     \label{eq:weibull_quantile}
 \end{equation}
 
-Dies macht die Bootstrap-Berechnung numerisch effizient.
+Damit lassen sich die Grenzen direkt aus $\hat\mu$, $\hat\sigma$ und den simulierten Faktoren berechnen.
 
 
 % ══════════════════════════════════════════════════════════════
@@ -778,13 +754,13 @@ Der zentrale Beitrag der Implementierung ist ein Entscheidungs-Algorithmus, der 
 \If{$\forall i: x_i > 0$ \textbf{und} $n \geq 5$}{
     $(c, \lambda, D_n, p_{\text{MC}}) \leftarrow$ Weibull-GoF\;
     \If{$p_{\text{MC}} \geq \alpha_s$}{
-        \Return Weibull-TI (parametrischer Bootstrap)\;
+        \Return Weibull-TI (Pivotmethode)\;
     }
 }
 \tcc{Schritt 4: Verteilungsfrei (braucht viele Daten)}
 $n_{\min} \leftarrow$ \texttt{min\_n}$(p, 1-\alpha, \text{Seite})$\;
 \If{$n \geq n_{\min}$}{
-    \Return Verteilungsfreies TI (Ordnungsstatistiken, Fensteroptimierung)\;
+    \Return Verteilungsfreies TI (Ordnungsstatistiken, feste Ränge)\;
 }
 \tcc{Schritt 5: Letzter Ausweg}
 \Return Normal-TI mit Warnung (Fallback)\;
@@ -810,14 +786,14 @@ Informationsnutzung}:
           Lognormal gewählt wird, nur weil Shapiro-Wilk auf
           $\ln(x)$ zufällig einen höheren $p$-Wert liefert.
     \item \textbf{Weibull nach Lognormal}: Die $k$-Faktor-Methode
-          ist analytisch sauberer und schneller als der
-          Monte-Carlo-Bootstrap.
+          ist analytisch sauberer und schneller als die
+          Monte-Carlo-Pivotmethode.
     \item \textbf{Verteilungsfrei als bewusste Wahl}: Kommt erst
           zum Zug, wenn keine parametrische Verteilung passt
           \emph{und} $n \geq n_{\min}$. Bei $n \gg n_{\min}$
-          kann die Fensteroptimierung (\cref{sec:optimierung}) innere
-          Ordnungsstatistiken wählen und liefert dann ein
-          konkurrenzfähiges Intervall.
+          werden innere Ordnungsstatistiken verwendet
+          (\cref{satz:opt_df}), und das Intervall wird
+          konkurrenzfähig.
     \item \textbf{Fallback}: Wenn weder eine Verteilung passt noch
           genug Daten für das verteilungsfreie Verfahren vorliegen,
           liefert das Normal-TI zumindest eine Orientierung --
@@ -877,8 +853,29 @@ muss.
 \label{sec:tests}
 % ══════════════════════════════════════════════════════════════
 
-Die Implementierung wird durch 21~Unit-Tests abgesichert, die
-alle wesentlichen Eigenschaften prüfen.
+Die Implementierung wird ab Version~1.4.0 durch 1\,721~Tests
+abgesichert: Eigenschaftstests, Vergleiche mit veröffentlichten
+Tabellen, Monte-Carlo-Abdeckungstests und Tests der Dateneingabe.
+
+\subsection{Vergleich mit veröffentlichten Tabellen}
+
+\begin{itemize}[nosep,leftmargin=*]
+    \item Zweiseitiger $k$-Faktor: 1\,080 Werte aus Meeker et~al.\
+          (2017) Tab.~J.5a/J.5b und 60 Werte aus ISO~16269-6:2014
+          Anhang~F (Spalte $m=1$).
+    \item Einseitiger $k$-Faktor: 288 Werte aus Montgomery/Runger
+          (2018) Tab.~XII.
+    \item Verteilungsfrei einseitig: 216 Ränge aus Meeker et~al.\
+          (2017) Tab.~J.11.
+    \item Meeker Ex.\,5.9: Ränge $(2, 98)$, $[1.66, 37.32]$, 0.9763.
+\end{itemize}
+
+\subsection{Abdeckungstests (Monte-Carlo)}
+
+Für Normal (zweiseitig exakt), verteilungsfrei (feste Ränge,
+$n=300$) und Weibull (Pivotmethode, $n=5, 15, 50$, alle Seiten)
+wird die tatsächliche Konfidenz an frischen Zufallsdaten geschätzt
+und mit dem Nennwert verglichen.
 
 \subsection{Tests der Mindeststichprobengrößen}
 
@@ -928,8 +925,8 @@ $n < 2$ & 1 & ValueError \\
 \subsection{Tests der Intervallgrenzen}
 
 \begin{itemize}[nosep,leftmargin=*]
-    \item \textbf{Verteilungsfrei}: Grenzen = $x_{(1)}$ und $x_{(n)}$;
-          tatsächliche Konfidenz $\geq$ geforderte Konfidenz
+    \item \textbf{Verteilungsfrei}: Ränge hängen nicht von den
+          Messwerten ab; tatsächliche Konfidenz $\geq$ geforderte Konfidenz
     \item \textbf{Normal}: Intervall symmetrisch um $\xbar$, d.\,h.\
           $\xbar - L = U - \xbar$ (bis Maschinengenauigkeit)
     \item \textbf{Lognormal}: Beide Grenzen strikt positiv; $L < U$;
@@ -1017,18 +1014,18 @@ Verfahren zusammen.
 \midrule
 Normal ($k$-Faktor)
     & $[\xbar - ks,\; \xbar + ks]$
-    & $k = z_{(1+p)/2}\sqrt{\frac{(n-1)(1+1/n)}{\chi^2_{1-\alpha,n-1}}}$
+    & $k$ exakt aus \cref{eq:k_two}
     & Shapiro-Wilk $p \geq \alpha_s$ \\[4pt]
 Lognormal
     & $[e^{\bar{y}-ks_y},\; e^{\bar{y}+ks_y}]$
     & $k$ wie Normal, auf $y_i = \ln x_i$
     & $x_i > 0$, SW auf $\ln x$ \\[4pt]
-Weibull (Bootstrap)
-    & $[Q_{\alpha/2}(q_L^{(b)}),$ $Q_{1-\alpha/2}(q_U^{(b)})]$
-    & $q^{(b)} = \hat\lambda^{(b)}(-\ln(1-q))^{1/\hat c^{(b)}}$
+Weibull (Pivot)
+    & $[e^{\hat\mu + a\hat\sigma},\; e^{\hat\mu + b\hat\sigma}]$
+    & $a, b$ aus simulierter Pivotgröße $T_q$
     & $x_i > 0$, MC-KS $p \geq \alpha_s$ \\[4pt]
 Verteilungsfrei
-    & $[x_{(\ell^*)},\; x_{(\ell^*+d^*)}]$
+    & $[x_{(\ell)},\; x_{(\ell+d^*)}]$, $\ell = \lfloor (n+1-d^*)/2 \rfloor$
     & CPTI $= F_{\text{Binom}}(d^*{-}1;\,n,\,p)$
     & $n \geq n_{\min}$, kein param.\ Fit \\
 \bottomrule
@@ -1073,9 +1070,13 @@ toleranzintervall-rechner/
   build.py             # Build-Skript
   src/
     tolerance_intervals.py
+    data_input.py
     ti_gui.py
   tests/
     test_tolerance.py
+    test_reference.py
+    test_data_input.py
+    data/reference_values.json
   .run/                # PyCharm Configs
   pyproject.toml
   requirements.txt
@@ -1108,21 +1109,17 @@ Shapiro-Wilk: $W = 0.9726$, $p = 0.8951 \geq 0.05$
 $\Rightarrow$ Normalverteilung wird nicht abgelehnt.
 
 \textbf{Schritt 3: $k$-Faktor berechnen.}
-Mit $n = 15$, $p = 0.95$, $1-\alpha = 0.95$ (zweiseitig):
-\begin{align*}
-    z_{0.975} &= 1.9600 \\[2pt]
-    \chi^2_{0.05,\,14} &= 6.5706 \\[2pt]
-    k &= 1.9600 \cdot \sqrt{\frac{14 \cdot (1 + 1/15)}{6.5706}} = 2.9548
-\end{align*}
+Mit $n = 15$, $p = 0.95$, $1-\alpha = 0.95$ (zweiseitig) liefert
+\cref{eq:k_two}: $k = 2.9649$ (Howe-Näherung: 2.9548).
 
 \textbf{Schritt 4: Intervall berechnen.}
 \begin{align*}
     \xbar &= 4.4267 \qquad s = 0.1981 \\[2pt]
-    L &= 4.4267 - 2.9548 \times 0.1981 = 3.8414 \\
-    U &= 4.4267 + 2.9548 \times 0.1981 = 5.0120
+    L &= 4.4267 - 2.9649 \times 0.1981 = 3.8394 \\
+    U &= 4.4267 + 2.9649 \times 0.1981 = 5.0140
 \end{align*}
 
-\textbf{Ergebnis:} $[3.841,\; 5.012]$ mm.
+\textbf{Ergebnis:} $[3.839,\; 5.014]$ mm.
 Mit 95\% Konfidenz liegen mindestens 95\% aller Durchmesser
 in diesem Intervall.
 
@@ -1139,23 +1136,13 @@ Gesucht: $p = 0.90$, $1-\alpha = 0.95$, zweiseitig.
 $F_{\text{Binom}}(d-1;\,100,\,0.9) \geq 0.95$.
 Lösung: $d^* = 96$ mit CPTI $= 0.9763$.
 
-\textbf{Schritt 2:} Gleitendes Fenster. Verschiebe $[\ell, \ell + 96]$
-über $\ell = 1, \ldots, 4$:
-\begin{align*}
-    \ell=1: &\quad [1.49,\; 33.24] \quad\text{Breite } 31.75 \quad\checkmark \\
-    \ell=2: &\quad [1.66,\; 37.32] \quad\text{Breite } 35.66 \quad\text{(Meeker)} \\
-    \ell=3: &\quad [2.05,\; 53.43] \quad\text{Breite } 51.38 \\
-    \ell=4: &\quad [2.24,\; 58.11] \quad\text{Breite } 55.87
-\end{align*}
+\textbf{Schritt 2:} Feste Ränge.
+$\ell = \lfloor (100 + 1 - 96)/2 \rfloor = 2$, $u = 2 + 96 = 98$.
 
-Alle vier haben identische Konfidenz $97.63\%$, da $d = 96$ konstant ist.
-Die Fenster-Optimierung wählt $\ell^* = 1$:
-
-\textbf{Ergebnis:} $[1.49,\; 33.24]$ mit Konfidenz 97.63\%.
-Meeker gibt $[1.66,\; 37.32]$ an -- 11\% breiter bei identischer Konfidenz.
-Der Vorteil entsteht durch die Rechtsschiefe der Daten: die oberen
-Extremwerte (53.43, 58.11) erzwingen beim symmetrischen Trimmen ein
-unnötig breites Intervall.
+\textbf{Ergebnis:} $[x_{(2)},\; x_{(98)}] = [1.66,\; 37.32]$ mit
+Konfidenz 97.63\%, identisch mit Meeker Ex.\,5.9. (Bis Version~1.3.0
+lieferte das Programm hier $[1.49,\; 33.24]$ aus der datenabhängigen
+Fensterwahl; siehe \cref{sec:optimierung}.)
 
 \subsection{Beispiel 3: Lognormal -- Konzentrationsdaten}
 
@@ -1167,17 +1154,16 @@ die den Shapiro-Wilk-Test auf Normalität \emph{nicht} bestehen
 Auf der Log-Skala:
 \begin{align*}
     \bar{y} &= 2.9622 \qquad s_y = 0.5234 \\[2pt]
-    k &= z_{0.975} \cdot \sqrt{\frac{24 \cdot (1 + 1/25)}
-         {\chi^2_{0.05,\,24}}} = 2.6313
+    k &= 2.6377 \quad\text{(exakt, \cref{eq:k_two}; Howe: 2.6313)}
 \end{align*}
 
 Rücktransformation:
 \begin{align*}
-    L &= \exp(2.9622 - 2.6313 \times 0.5234) = 4.879 \\
-    U &= \exp(2.9622 + 2.6313 \times 0.5234) = 76.66
+    L &= \exp(2.9622 - 2.6377 \times 0.5234) = 4.863 \\
+    U &= \exp(2.9622 + 2.6377 \times 0.5234) = 76.92
 \end{align*}
 
-\textbf{Ergebnis:} $[4.88,\; 76.66]$ mg/l.
+\textbf{Ergebnis:} $[4.86,\; 76.92]$ mg/l.
 Beachte die starke Asymmetrie: die obere Grenze liegt
 $\approx 15\times$ weiter vom Median entfernt als die untere.
 Das ist physikalisch sinnvoll für rechtsschiefe Konzentrationen.
@@ -1193,10 +1179,13 @@ Weibull-Fit ergibt: $\hat{c} = 0.934$, $\hat{\lambda} = 675.4$~h.
 Der Monte-Carlo-KS-Test: $p_{\text{MC}} = 0.492 \geq 0.05$
 $\Rightarrow$ Weibull wird nicht abgelehnt.
 
-Parametrischer Bootstrap mit $B = 2000$ liefert:
+Die Pivotmethode (\cref{sec:weibull_pivot}, $M = 20\,000$) liefert für
+$p = 0.95$, $1-\alpha = 0.95$:
 \[
-    [L, U] = [3.47,\; 4153]~\text{h}
+    [L, U] = [3.38,\; 4526]~\text{h}
 \]
+(Der Perzentil-Bootstrap bis Version~1.3.0 ergab $[3.47,\; 4153]$~h,
+mit zu geringer tatsächlicher Konfidenz.)
 
 \textbf{Zum Vergleich:} Das Normal-Fallback hätte
 $[-70,\; 1876]$~h ergeben -- eine \emph{negative untere
@@ -1241,7 +1230,7 @@ $\delta = Z_p\sqrt{n}$ folgt. Also:
 Dies ist eine \emph{exakte} Lösung, die numerisch über die
 Quantilfunktion der nichtzentralen $t$-Verteilung berechnet wird.
 
-\subsection{Zweiseitiger Fall -- Approximation}
+\subsection{Zweiseitiger Fall -- exakte Lösung}
 
 Für das zweiseitige \TI{} $[\xbar - ks, \xbar + ks]$
 fordern wir:
@@ -1251,23 +1240,24 @@ fordern wir:
     \geq p\right) = 1 - \alpha
 \end{equation}
 
-Dies führt auf ein zweidimensionales Problem in $\xbar$ und $s$,
-das keine geschlossene Lösung hat. Howes Approximation vereinfacht
-durch die Faktorisierung:
-\begin{itemize}[nosep,leftmargin=*]
-    \item Die Unsicherheit in $\xbar$ wird durch $(1 + 1/n)$
-          berücksichtigt (Varianz von $\xbar$)
-    \item Die Unsicherheit in $s^2$ wird durch das $\chi^2$-Quantil
-          eingefangen (Verteilung von $(n-1)s^2/\sigma^2$)
-\end{itemize}
+O.\,B.\,d.\,A.\ sei $\mu = 0$, $\sigma = 1$. Bei festem $\xbar = z$
+ist der Inhalt $\Phi(z + ks) - \Phi(z - ks)$ streng monoton in $s$;
+er ist genau dann $\geq p$, wenn $ks \geq r(z)$ mit
+$\Phi(z + r) - \Phi(z - r) = p$. Da $\xbar \sim \mathcal{N}(0, 1/n)$
+und $(n-1)s^2 \sim \chi^2_{n-1}$ unabhängig sind und $r(z)$ symmetrisch
+in $z$ ist, folgt
+\[
+    \Prob(\text{Inhalt} \geq p)
+    = 2\int_0^\infty \sqrt{\tfrac{n}{2\pi}}\, e^{-nz^2/2}\,
+      \Prob\!\left(\chi^2_{n-1} \geq \tfrac{(n-1)\,r(z)^2}{k^2}\right) dz,
+\]
+also \cref{eq:k_two}. Die Gleichung hat keine geschlossene Lösung und
+wird numerisch gelöst.
 
-Die resultierende Formel
-\begin{equation}
-    k = z_{(1+p)/2} \cdot
-    \sqrt{\frac{(n-1)(1 + 1/n)}{\chi^2_{1-\alpha,\,n-1}}}
-\end{equation}
-ist für $n \geq 10$ eine gute Approximation. Für kleinere $n$
-gibt es tabellarische Korrekturen (siehe Meeker et al., 2017).
+Die Howe-Näherung ersetzt dies durch eine Faktorisierung: die
+Unsicherheit in $\xbar$ über $(1 + 1/n)$, die in $s^2$ über das
+$\chi^2$-Quantil. Sie ist für größere $n$ gut, aber nicht exakt
+(siehe \cref{tab:k_values}).
 
 
 % ══════════════════════════════════════════════════════════════
@@ -1331,13 +1321,15 @@ Keine Verteilung passt &
     \item \textbf{Lognormal}: $O(n)$ wie Normal
     \item \textbf{Weibull GoF}: $O(N_{\text{MC}} \cdot n)$ für
           Monte-Carlo-KS
-    \item \textbf{Weibull Bootstrap}: $O(B \cdot n)$ für $B$
-          Bootstrap-Replikationen
+    \item \textbf{Weibull Pivot}: $O(M \cdot n)$ für $M = 20\,000$
+          (zweiseitig $2M$) simulierte Stichproben, vektorisiert;
+          die Faktoren werden je $(n, p, 1-\alpha, \text{Seite})$
+          zwischengespeichert
 \end{itemize}
 
-In der Praxis dauert der Weibull-Pfad einige Sekunden
-(ca.\ 2--5\,s für $n=30$, $B=2000$), alle anderen Verfahren
-sind quasi instantan ($<$\,100\,ms).
+Gemessen: Weibull-TI ca.\ 0.2\,s für $n=30$, 4\,s für $n=1000$,
+14\,s für $n=5000$; der Weibull-Anpassungstest kommt hinzu. Alle
+anderen Verfahren sind quasi instantan ($<$\,100\,ms).
 
 
 % ══════════════════════════════════════════════════════════════
@@ -1450,68 +1442,39 @@ Aussage.}
 
 
 % ══════════════════════════════════════════════════════════════
-\section{Bootstrap-Verfahren im Detail}
+\section{Simulationsbasierte Verfahren im Detail}
 \label{sec:bootstrap}
 % ══════════════════════════════════════════════════════════════
 
-\subsection{Warum Bootstrap?}
+\subsection{Warum nicht der Perzentil-Bootstrap?}
 
-Für die Normalverteilung existiert eine analytische Lösung
-($k$-Faktor). Für andere Verteilungen ist dies oft nicht der
-Fall, insbesondere wenn:
-\begin{itemize}[nosep,leftmargin=*]
-    \item Die Pivotgröße $\frac{\hat{\theta} - \theta}{\hat{\text{se}}}$
-          keine bekannte Verteilung hat
-    \item Die Quantile der Verteilung keine einfache Funktion der
-          Parameter sind
-    \item Konfidenzgrenzen für Funktionale (nicht nur Parameter)
-          gesucht sind
-\end{itemize}
+Bis Version~1.3.0 bestimmte das Programm die Weibull-Grenzen als
+Perzentile der Bootstrap-Verteilung der Quantilschätzer
+$\hat q^{(b)}$. Diese Verteilung streut um den \emph{Schätzwert}
+$\hat q$, nicht um das wahre Quantil $q$. Bei schiefer
+Schätzerverteilung und kleinem $n$ liegen die Perzentile deshalb
+systematisch auf der falschen Seite; die tatsächliche Konfidenz liegt
+dann deutlich unter dem Nennwert (siehe Warnung in
+\cref{sec:weibull_pivot}).
 
-\subsection{Parametrischer vs.\ nichtparametrischer Bootstrap}
+\subsection{Pivotmethode}
 
-\begin{description}[nosep,leftmargin=*,font=\bfseries]
-    \item[Parametrisch:] Simuliere aus der geschätzten Verteilung
-        $\hat{F}(\cdot\,; \hat{\boldsymbol{\theta}})$.
-        Nutzt die Verteilungsannahme aus, liefert engere Intervalle.
-    \item[Nichtparametrisch:] Ziehe mit Zurücklegen aus der
-        empirischen Verteilung $F_n$.
-        Keine Verteilungsannahme, aber breitere Intervalle
-        und instabil bei kleinem $n$.
-\end{description}
+Für Lage-Skalen-Familien (auf Log-Skala: Lognormal, Weibull) gibt es
+eine bessere Lösung: $(y_q - \hat\mu)/\hat\sigma$ ist eine
+Pivotgröße, wenn $\hat\mu, \hat\sigma$ lage- und skalenäquivariant
+geschätzt werden (z.\,B.\ ML). Ihre Verteilung lässt sich ohne
+Kenntnis der wahren Parameter simulieren
+(Lawless, 2003; Meeker et~al., 2017). Damit ist die Konfidenz für
+vollständige Daten bis auf den Simulationsfehler exakt. Für die
+Normalverteilung führt dasselbe Prinzip auf den $k$-Faktor.
 
-Im Weibull-Fall verwenden wir den \emph{parametrischen} Bootstrap,
-weil:
-\begin{enumerate}[nosep,leftmargin=*]
-    \item Die Weibull-Annahme bereits durch den GoF-Test gestützt ist
-    \item Bei $n = 20$--$30$ der nichtparametrische Bootstrap
-          für Extremquantile ($p = 0.025, 0.975$) unzuverlässig ist
-    \item Die parametrische Variante die MLE-Eigenschaften
-          (Konsistenz, Effizienz) nutzt
-\end{enumerate}
+\subsection{Monte-Carlo-Genauigkeit}
 
-\subsection{Konvergenzverhalten}
-
-Die Genauigkeit des Bootstrap-\TI{}s hängt von der Anzahl
-der Replikationen $B$ ab. Für die Perzentil-Methode gilt
-approximativ:
-\begin{equation}
-    \text{se}(\hat{q}_\gamma) \approx
-    \sqrt{\frac{\gamma(1-\gamma)}{B}} \cdot
-    \frac{1}{f(\hat{q}_\gamma)}
-    \label{eq:bootstrap_se}
-\end{equation}
-wobei $f$ die Dichte der Bootstrap-Verteilung ist.
-
-Für $\gamma = 0.025$ und $B = 2000$ ergibt sich
-$\text{se} \approx \frac{0.156}{f(\hat{q}_{0.025})} \cdot
-\frac{1}{\sqrt{2000}} \approx \frac{0.0035}{f(\hat{q})}$,
-was für praktische Zwecke ausreichend genau ist.
-
-\warnung{Bei $B < 500$ können die Bootstrap-Konfidenzgrenzen
-instabil sein. Bei sicherheitskritischen Anwendungen empfiehlt
-sich $B \geq 5000$.}
-
+Bei $M$ Simulationen ist der Standardfehler der erreichten Konfidenz
+etwa $\sqrt{\gamma(1-\gamma)/M}$, für $\gamma = 0.95$ und
+$M = 20\,000$ also $\approx 0.0015$. Die Simulation nutzt einen
+festen Startwert, sodass gleiche Daten immer dasselbe Ergebnis
+liefern.
 
 % ══════════════════════════════════════════════════════════════
 \section{Sensitivitätsanalyse}
@@ -1662,11 +1625,14 @@ mindestens eine falsche Akzeptanz zu produzieren, ist
 \emph{nicht} $\alpha_s$, sondern kann bis zu
 $1 - (1-\alpha_s)^3 \approx 0.143$ für $\alpha_s = 0.05$ betragen.
 
-In der Praxis ist dies kein gravierendes Problem, weil die
-Tests sequenziell (nicht parallel) durchgeführt werden und
-bei der ersten Akzeptanz abgebrochen wird. Die Prioritätsreihenfolge
-(Normal vor Lognormal vor Weibull) stellt sicher, dass das
-einfachste passende Modell gewählt wird.
+Die Tests werden sequenziell durchgeführt und bei der ersten
+Akzeptanz abgebrochen; die Prioritätsreihenfolge (Normal vor
+Lognormal vor Weibull) wählt das einfachste nicht abgelehnte Modell.
+Wichtig ist: Die angegebene Konfidenz des Toleranzintervalls gilt
+nur unter der Annahme, dass das gewählte Modell zutrifft. Ein nicht
+abgelehnter Test ist kein Nachweis, gerade bei kleinem $n$, wo die
+Tests wenig Trennschärfe haben. Ab Version~1.4.0 weist das Ergebnis
+darauf hin (\texttt{hinweis\_modellwahl}).
 
 
 % ══════════════════════════════════════════════════════════════
@@ -1679,6 +1645,10 @@ einfachste passende Modell gewählt wird.
           \textsc{Escobar}, L.\,A.:
           \emph{Statistical Intervals: A Guide for Practitioners
           and Researchers}. 2.~Aufl., Wiley, 2017.
+
+    \item \textsc{Odeh}, R.\,E. und \textsc{Owen}, D.\,B.:
+          \emph{Tables for Normal Tolerance Limits, Sampling Plans,
+          and Screening}. Marcel Dekker, 1980.
 
     \item \textsc{Howe}, W.\,G.:
           Two-sided tolerance limits for normal populations --
@@ -1717,7 +1687,8 @@ einfachste passende Modell gewählt wird.
 \vfill
 
 \begin{center}
-\small\textit{Dokument erstellt im Februar 2026.\\
+\small\textit{Dokument erstellt im Februar 2026, überarbeitet im
+Dezember 2026 für Version~1.4.0.\\
 Implementierung in Python 3.12+ mit NumPy, SciPy und PySide6.}
 \end{center}
 
@@ -1740,11 +1711,11 @@ Blick.
     &\text{wobei } d = u - \ell \text{ (Span)}
 \end{align}
 
-\textbf{Optimiert} (Satz~\ref{satz:opt_df}):
+\textbf{Feste Ränge} (Satz~\ref{satz:opt_df}):
 \begin{align}
     &d^* = \min\{d : F_{\mathrm{Binom}}(d-1;\, n,\, p) \geq 1-\alpha\} \\
-    &\ell^* = \arg\min_\ell \big(x_{(\ell+d^*)} - x_{(\ell)}\big) \\
-    &\text{Intervall:} \quad [x_{(\ell^*)},\; x_{(\ell^*+d^*)}]
+    &\ell = \lfloor (n + 1 - d^*)/2 \rfloor, \quad u = \ell + d^* \\
+    &\text{Intervall:} \quad [x_{(\ell)},\; x_{(u)}]
 \end{align}
 
 \textbf{Spezialfall} ($\ell=1, u=n$):
@@ -1764,8 +1735,9 @@ Blick.
 \textbf{Zweiseitig:}
 \begin{align}
     &\text{Intervall:} \quad [\xbar - ks,\; \xbar + ks] \\
-    &k = z_{(1+p)/2} \cdot
-    \sqrt{\frac{(n-1)(1+1/n)}{\chi^2_{1-\alpha,\,n-1}}}
+    &k \text{ löst } 2\!\int_0^\infty\! \sqrt{\tfrac{n}{2\pi}}\,
+      e^{-nz^2/2}\,\Prob\!\big(\chi^2_{n-1} > \tfrac{(n-1)r(z)^2}{k^2}\big)\,dz
+      = 1-\alpha
 \end{align}
 
 \textbf{Einseitig:}
@@ -1793,14 +1765,12 @@ Weibull-Dichte und Quantilfunktion:
     F^{-1}(q) &= \lambda\,\big(-\ln(1-q)\big)^{1/c}
 \end{align}
 
-Bootstrap-Konfidenzgrenzen ($B$ Replikationen):
+Pivotmethode ($\hat\mu = \ln\hat\lambda$, $\hat\sigma = 1/\hat c$,
+Faktoren $a, b$ aus der simulierten Verteilung von
+$T_q = (y_q - \hat\mu)/\hat\sigma$, siehe \cref{sec:weibull_pivot}):
 \begin{align}
-    L &= Q_{\alpha/2}\!\left(\big\{
-        F^{-1}\!\big(\tfrac{1-p}{2};\, \hat{c}^{(b)}, \hat{\lambda}^{(b)}\big)
-    \big\}_{b=1}^B\right) \\
-    U &= Q_{1-\alpha/2}\!\left(\big\{
-        F^{-1}\!\big(\tfrac{1+p}{2};\, \hat{c}^{(b)}, \hat{\lambda}^{(b)}\big)
-    \big\}_{b=1}^B\right)
+    L &= \exp(\hat\mu + a\,\hat\sigma), \qquad
+    U = \exp(\hat\mu + b\,\hat\sigma)
 \end{align}
 
 \subsection{Shapiro-Wilk-Teststatistik}

@@ -61,7 +61,7 @@ class TestDistributionFree:
 
     def test_inner_order_statistics(self):
         """Bei p=0.90 und n=100 werden innere Ordnungsstatistiken gewählt
-        (Meeker Example 5.9: engeres Intervall als Min/Max)."""
+        (Meeker Example 5.9: x_(2), x_(98))."""
         data = np.array([1, 3, 5, 7, 9] * 20)  # n=100, symmetrisch
         result = distribution_free_ti(data, 0.90, 0.95)
         # Muss nicht Min/Max sein
@@ -73,7 +73,7 @@ class TestDistributionFree:
         """Vergleich mit Meeker/Hahn (2017), Example 5.9.
         n=100, p=0.90, conf=0.95, zweiseitig.
         Meeker: [1.66, 37.32] mit l=2, u=98, CPTI=0.9763.
-        Wir: optimieren für engstes Intervall bei gleichem d=96."""
+        Ab v1.4.0 feste Ränge (keine datenabhängige Fensterwahl) → identisch."""
         meeker_data = [
             1.49, 1.66, 2.05, 2.24, 2.29, 2.69, 2.77, 2.77, 3.10, 3.23,
             3.28, 3.29, 3.31, 3.36, 3.84, 4.04, 4.09, 4.13, 4.14, 4.16,
@@ -89,10 +89,7 @@ class TestDistributionFree:
         result = distribution_free_ti(np.array(meeker_data), 0.90, 0.95)
         # Konfidenz muss Meeker-Wert 0.9763 entsprechen (gleicher Span d=96)
         assert abs(result.confidence - 0.9763) < 0.001
-        # Unser Intervall muss <= Meeker-Breite sein (Optimierung!)
-        meeker_width = 37.32 - 1.66  # = 35.66
-        our_width = result.upper - result.lower
-        assert our_width <= meeker_width + 0.01
+        assert (result.lower, result.upper) == (1.66, 37.32)
 
     def test_confidence_met(self):
         data = np.random.default_rng(42).normal(0, 1, size=100)
@@ -243,9 +240,7 @@ class TestForcedMethod:
         )
         assert 'Verteilungsfrei' in result.method
         assert abs(result.confidence - 0.9763) < 0.001
-        meeker_width = 37.32 - 1.66
-        our_width = result.upper - result.lower
-        assert our_width <= meeker_width + 0.01
+        assert (result.lower, result.upper) == (1.66, 37.32)
 
 
 if __name__ == '__main__':

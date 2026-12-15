@@ -3,13 +3,16 @@
 Standalone-Tool zur automatischen Berechnung von Toleranzintervallen.
 Daten eingeben, Button drücken – der Rest wird automatisch entschieden.
 
-## Entscheidungslogik
+## Entscheidungslogik (parametrisch zuerst)
 
-1. **Verteilungsfrei** – wenn n groß genug (z.B. n ≥ 93 für 95/95 zweiseitig)
-2. **Normal** – Shapiro-Wilk auf Rohdaten bestanden → k-Faktor-Verfahren
-3. **Lognormal** – Shapiro-Wilk auf log(x) bestanden → k-Faktor auf log-Skala
-4. **Weibull** – Monte-Carlo-KS-Test bestanden → parametrischer Bootstrap
+1. **Normal** – Shapiro-Wilk auf Rohdaten nicht abgelehnt → k-Faktor (ein- und zweiseitig exakt)
+2. **Lognormal** – Shapiro-Wilk auf log(x) nicht abgelehnt → k-Faktor auf log-Skala
+3. **Weibull** – Monte-Carlo-KS-Test nicht abgelehnt → Pivotmethode (Monte-Carlo)
+4. **Verteilungsfrei** – wenn n groß genug (z. B. n ≥ 93 für 95/95 zweiseitig), feste Ordnungsstatistiken
 5. **Fallback** – Normal-TI mit deutlicher Warnung
+
+Die angegebene Konfidenz gilt nur, wenn die gewählte Verteilung zutrifft.
+Änderungen in Version 1.4.0: siehe `CHANGELOG.md`.
 
 ## Setup in PyCharm
 
@@ -46,9 +49,13 @@ toleranzintervall-rechner/
 ├── src/
 │   ├── __init__.py
 │   ├── tolerance_intervals.py      # Rechenlogik (auch standalone nutzbar)
+│   ├── data_input.py               # Einlesen (Dezimalkomma, CSV)
 │   └── ti_gui.py                   # PySide6 GUI
 ├── tests/
-│   └── test_tolerance.py
+│   ├── test_tolerance.py
+│   ├── test_reference.py           # Tabellen- und Abdeckungstests
+│   ├── test_data_input.py
+│   └── data/reference_values.json  # Referenzwerte (Meeker, ISO, Montgomery)
 ├── main.py                         # Einstiegspunkt
 ├── build.py                        # PyInstaller-Build
 ├── requirements.txt
