@@ -287,9 +287,8 @@ Daten ($p=0.90$, $1-\alpha=0.95$, je 20\,000 Läufe):
 \toprule
 $n$ & $d$ & angezeigt & tatsächlich \\
 \midrule
-100 & 96  & 97.6\,\% & 95.4\,\% \\
-150 & 142 & 96.9\,\% & 93.1\,\% \\
-300 & 279 & 95.4\,\% & 88.8\,\% \\
+100 & 96  & 97.6\,\% & 95.6\,\% \\
+300 & 279 & 95.4\,\% & 88.6\,\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1165,7 +1164,7 @@ Rücktransformation:
 
 \textbf{Ergebnis:} $[4.86,\; 76.92]$ mg/l.
 Beachte die starke Asymmetrie: die obere Grenze liegt
-$\approx 15\times$ weiter vom Median entfernt als die untere.
+$\approx 4\times$ so weit vom Median ($e^{\bar y} = 19.34$) entfernt wie die untere.
 Das ist physikalisch sinnvoll für rechtsschiefe Konzentrationen.
 
 \subsection{Beispiel 4: Weibull -- Lebensdauerdaten}
@@ -1188,7 +1187,7 @@ $p = 0.95$, $1-\alpha = 0.95$:
 mit zu geringer tatsächlicher Konfidenz.)
 
 \textbf{Zum Vergleich:} Das Normal-Fallback hätte
-$[-70,\; 1876]$~h ergeben -- eine \emph{negative untere
+$[-1053,\; 2444]$~h ergeben -- eine \emph{negative untere
 Grenze} für Lebensdauern, was physikalisch sinnlos ist.
 Das Weibull-TI liefert das korrekte Ergebnis: alle Grenzen
 sind positiv.
@@ -1355,10 +1354,10 @@ Messwerten mit $\xbar = 100$ und $s = 10$:
     $[95.3,\; 104.7]$ \\[3pt]
 95\%-Prädiktions-I. &
     $\xbar \pm t_{0.975,19}\,s\sqrt{1+\frac{1}{n}}$ &
-    $[78.4,\; 121.6]$ \\[3pt]
+    $[78.6,\; 121.4]$ \\[3pt]
 95/95-TI &
     $\xbar \pm k \cdot s$ &
-    $[72.5,\; 127.5]$ \\
+    $[72.4,\; 127.6]$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1371,10 +1370,13 @@ am breitesten, weil es \emph{95\% aller zukünftigen Werte}
 gleichzeitig abdecken muss, und zwar mit einer zusätzlichen
 Konfidenzsicherheit.
 
-Die Breiten-Reihenfolge gilt immer:
+Für die hier gewählten Werte (95\,\%-KI, 95\,\%-PI, 95/95-TI) gilt
 \[
-    |KI| \;<\; |PI| \;<\; |TI|
+    |KI| \;<\; |PI| \;<\; |TI|.
 \]
+Das ist aber keine allgemeine Regel: Die Reihenfolge hängt von Abdeckung
+und Konfidenz ab. Ein 50/50-TI ist z.\,B.\ schmaler als ein
+95\,\%-Prädiktionsintervall.
 
 \hinweis{Wer ein KI berechnet, aber ein TI braucht, unterschätzt
 die Streuung der Population drastisch. Das ist einer der
@@ -1407,11 +1409,12 @@ und $\text{USL}$ (Upper Specification Limit):
 
 \subsection{Verbindung zu Toleranzintervallen}
 
-Ein 99.73/50-\TI{} (Abdeckung 99.73\%, Konfidenz 50\%)
-entspricht genau dem Bereich $\mu \pm 3\sigma$ -- dem
-Nenner von $C_p$. Ein Prozess mit $C_p = 1$ hat also ein
-natürliches Streuband, das gerade die Spezifikationsgrenzen
-ausfüllt.
+Der Bereich $\mu \pm 3\sigma$ -- der Nenner von $C_p$ -- enthält bei
+Normalverteilung 99.73\,\% der Population. Ein Prozess mit $C_p = 1$
+hat also ein natürliches Streuband, das gerade die
+Spezifikationsgrenzen ausfüllt. Dieser Bereich setzt aber die
+\emph{wahren} Werte $\mu$ und $\sigma$ voraus; ein aus Schätzwerten
+berechnetes \TI{} entspricht ihm nur näherungsweise.
 
 In der Praxis ist jedoch die \emph{Unsicherheit} in der Schätzung
 von $\mu$ und $\sigma$ relevant. Hier bieten Toleranzintervalle
@@ -1430,10 +1433,13 @@ innerhalb $[\text{LSL}, \text{USL}]$ liegt:
 \end{equation}
 \end{satz}
 
-Dies ist eine \emph{strengere} Forderung als $C_{pk} \geq 1$,
-weil der $k$-Faktor größer ist als~3 (er berücksichtigt die
-endliche Stichprobe). Erst für $n \to \infty$ konvergieren
-beide Aussagen.
+Mit $p = 0.9973$ ist dies eine \emph{strengere} Forderung als
+$\hat C_{pk} \geq 1$, weil der $k$-Faktor dann größer als~3 ist (er
+berücksichtigt die endliche Stichprobe); für $n \to \infty$ geht er
+gegen~3. Für andere Abdeckungen gilt das nicht: Beim 95/95-TI ist
+$k$ für größere $n$ kleiner als~3 (z.\,B.\ $k = 2.234$ bei $n = 100$),
+die Forderung dann also schwächer als $\hat C_{pk} \geq 1$, aber mit
+einer Konfidenzaussage verbunden.
 
 \hinweis{$C_{pk} \geq 1$ aus $n = 30$ Messwerten ist
 \emph{keine} Garantie, dass der Prozess dauerhaft fähig ist.
@@ -1487,10 +1493,10 @@ Die Wahl von $\alpha_s$ für den Shapiro-Wilk-Test beeinflusst
 die Methodenwahl:
 
 \begin{itemize}[nosep,leftmargin=*]
-    \item \textbf{$\alpha_s = 0.01$ (streng)}: Normalverteilung
+    \item \textbf{$\alpha_s = 0.01$ (zurückhaltend)}: Normalverteilung
         wird seltener abgelehnt $\Rightarrow$ häufiger Normal-TI.
         Risiko: TI basiert auf falscher Verteilungsannahme.
-    \item \textbf{$\alpha_s = 0.10$ (liberal)}: Normalverteilung
+    \item \textbf{$\alpha_s = 0.10$ (ablehnungsfreudig)}: Normalverteilung
         wird häufiger abgelehnt $\Rightarrow$ häufiger
         Lognormal/Weibull/Fallback. Risiko: Unnötig komplexes
         Verfahren bei fast-normalen Daten.
@@ -1498,7 +1504,7 @@ die Methodenwahl:
 
 Der Standardwert $\alpha_s = 0.05$ ist ein praxiserprobter
 Kompromiss. Bei kleinem $n$ ($< 15$) hat der Shapiro-Wilk-Test
-allerdings wenig Macht -- er lehnt fast nie ab, unabhängig von
+allerdings wenig Macht -- auch deutliche Abweichungen werden oft nicht erkannt, unabhängig von
 der wahren Verteilung.
 
 \subsection{Einfluss von $n$ auf die Intervallbreite}
@@ -1516,17 +1522,17 @@ $2k \cdot s$ normiert auf $\sigma$:
 \toprule
 $n$ & $k$ & $2k$ (in Einheiten $\sigma$) \\
 \midrule
-5   & 4.414 & 8.83 \\
-10  & 3.079 & 6.16 \\
-20  & 2.584 & 5.17 \\
-50  & 2.269 & 4.54 \\
-100 & 2.133 & 4.27 \\
+5   & 5.077 & 10.15 \\
+10  & 3.393 & 6.79 \\
+20  & 2.760 & 5.52 \\
+50  & 2.382 & 4.76 \\
+100 & 2.234 & 4.47 \\
 $\infty$ & 1.960 & 3.92 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Bei $n = 5$ ist das TI mehr als doppelt so breit wie bei
+Bei $n = 5$ ist das TI gut zweieinhalbmal so breit wie bei
 $n \to \infty$. Die Investition in mehr Messwerte lohnt sich
 besonders im Bereich $n = 5$--$30$.
 
@@ -1604,11 +1610,11 @@ beide Parameter anzugeben. Ein 99/50-TI (99\% Abdeckung,
 
 \subsection{Normalitätsannahme bei kleinem $n$}
 
-Bei $n = 10$ hat der Shapiro-Wilk-Test eine Macht von
-typischerweise 30--50\% gegen moderate Abweichungen von der
-Normalverteilung. Das bedeutet: Selbst wenn die Daten
-\emph{nicht} normalverteilt sind, wird $H_0$ in mehr als
-der Hälfte der Fälle \emph{nicht} abgelehnt. Der Test
+Bei kleinem $n$ (etwa $n = 10$) hat der Shapiro-Wilk-Test nur
+geringe Macht gegen moderate Abweichungen von der
+Normalverteilung. Das bedeutet: Auch wenn die Daten
+\emph{nicht} normalverteilt sind, wird $H_0$ oft \emph{nicht}
+abgelehnt. Der Test
 ,,bestätigt'' also nicht die Normalität -- er kann sie nur
 bei starken Abweichungen ablehnen.
 
@@ -1619,11 +1625,15 @@ Testergebnis vertraut werden.
 \subsection{Multiple Testproblematik}
 
 Der Entscheidungsalgorithmus testet sequenziell auf Normal-,
-Lognormal- und Weibull-Verteilung. Jeder Test hat eine
-Fehlerwahrscheinlichkeit $\alpha_s$. Die Gesamtwahrscheinlichkeit,
-mindestens eine falsche Akzeptanz zu produzieren, ist
-\emph{nicht} $\alpha_s$, sondern kann bis zu
-$1 - (1-\alpha_s)^3 \approx 0.143$ für $\alpha_s = 0.05$ betragen.
+Lognormal- und Weibull-Verteilung. $\alpha_s$ ist die
+Wahrscheinlichkeit, ein \emph{zutreffendes} Modell fälschlich
+abzulehnen (Fehler 1.~Art). Die Wahrscheinlichkeit, ein
+\emph{unzutreffendes} Modell anzunehmen (Fehler 2.~Art), wird durch
+$\alpha_s$ nicht begrenzt; sie hängt von $n$ und von der Art der
+Abweichung ab und ist bei kleinem $n$ hoch. Außerdem werden Modellwahl
+und Intervall aus denselben Daten bestimmt; die Konfidenz des
+Gesamtverfahrens kann deshalb auch bei zutreffendem Modell vom
+Nennwert abweichen.
 
 Die Tests werden sequenziell durchgeführt und bei der ersten
 Akzeptanz abgebrochen; die Prioritätsreihenfolge (Normal vor
