@@ -163,8 +163,10 @@ jobs:
         run: |
           cp src/packaging/macos/install-macos.sh out/
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release-Text mit Installationsanleitung
+        run: bash src/packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
       - uses: softprops/action-gh-release@v3
         with:
           draft: true            # erst nach eigener Prüfung veröffentlichen
           files: out/*
-          generate_release_notes: true
+          body_path: notes.md

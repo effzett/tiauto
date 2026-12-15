@@ -2,7 +2,9 @@
 # Lädt die aktuelle Version des Toleranzintervall-Rechners für macOS herunter
 # und öffnet das Disk-Image. Danach nur noch die App in „Programme“ ziehen.
 #
-# Aufruf im Terminal:
+# Aufruf im Terminal, entweder nach Download über den Browser:
+#   bash ~/Downloads/install-macos.sh
+# oder direkt:
 #   curl -fsSL https://github.com/effzett/tiauto/releases/latest/download/install-macos.sh | bash
 #
 # Warum curl statt Browser? Dateien, die curl lädt, bekommen kein
