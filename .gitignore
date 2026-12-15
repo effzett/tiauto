@@ -27,3 +27,5 @@ htmlcov/
 
 # Distribution
 *.zip
+# Zenodo-Paper (lokal, nicht versioniert)
+paper/
