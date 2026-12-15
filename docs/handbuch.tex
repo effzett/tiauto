@@ -76,7 +76,7 @@
 
 \title{\color{darkblue}\bfseries Toleranzintervall-Rechner\\[4pt]\Large Benutzerhandbuch}
 \author{Frank Zimmermann}
-\date{Version 1.4.0 \quad\textbar\quad Stand 15.12.2026}
+\date{Version 1.4.1 \quad\textbar\quad Stand 15.12.2026}
 
 \begin{document}
 \maketitle
@@ -129,7 +129,7 @@ Toleranzintervall & Wo liegen mindestens p · 100 \% aller Einheiten? &
 nicht schmaler als der wahre p-Bereich \\
 \end{longtable}
 
-Dieses Handbuch beschreibt \textbf{Version 1.4.0}. Sie enthält die
+Dieses Handbuch beschreibt \textbf{Version 1.4.1}. Version 1.4.0 enthält die
 Korrekturen aus der fachlichen Prüfung vom 15.12.2026: exakter
 zweiseitiger k-Faktor, feste Ränge beim verteilungsfreien Verfahren,
 Pivotmethode für Weibull, neue Eingaberegeln für das Dezimalkomma und
@@ -171,10 +171,9 @@ Linux & ARM64 & \texttt{.deb}, \texttt{.rpm} & glibc 2.39 (Ubuntu 24.04,
 Debian 13) \\
 \end{longtable}
 
-\hinweis{Die Pakete für 1.4.0 werden gerade
-erstmals gebaut. Dateinamen und Abläufe entsprechen dem Release-Plan vom
-15.12.2026 und werden nach dem ersten veröffentlichten Release noch
-einmal geprüft.}
+\hinweis{Alle Dateien stehen auf der Release-Seite
+\url{https://github.com/effzett/tiauto/releases/latest}, dort auch mit
+Installationsanleitung und Prüfsummen.}
 
 \hypertarget{windows}{%
 \subsection{Windows}\label{windows}}
@@ -183,7 +182,7 @@ einmal geprüft.}
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \texttt{Toleranzintervall-Rechner-1.4.0-windows-x64-setup.exe}
+  \texttt{Toleranzintervall-Rechner-1.4.1-windows-x64-setup.exe}
   herunterladen (auf ARM-Geräten \texttt{…-windows-arm64-setup.exe}).
 \item
   Doppelklick. Erscheint „Der Computer wurde durch Windows geschützt``,
@@ -205,7 +204,14 @@ Toleranzintervall-Rechner → Deinstallieren}.
 \hypertarget{macos}{%
 \subsection{macOS}\label{macos}}
 
-Im Terminal eingeben:
+Von der Release-Seite \texttt{install-macos.sh} herunterladen und im
+Terminal ausführen (das \texttt{bash} davor ist nötig):
+
+\begin{verbatim}
+bash ~/Downloads/install-macos.sh
+\end{verbatim}
+
+Oder ohne vorherigen Download in einer Zeile:
 
 \begin{verbatim}
 curl -fsSL \
@@ -255,19 +261,19 @@ Herunterladen im Download-Ordner:
 Ubuntu, Debian, Linux Mint, Pop!\_OS:
 
 \begin{verbatim}
-sudo apt install ./toleranzintervall-rechner_1.4.0_amd64.deb
+sudo apt install ./toleranzintervall-rechner_1.4.1_amd64.deb
 \end{verbatim}
 
 Fedora, RHEL/Alma/Rocky 10:
 
 \begin{verbatim}
-sudo dnf install ./toleranzintervall-rechner-1.4.0-1.x86_64.rpm
+sudo dnf install ./toleranzintervall-rechner-1.4.1-1.x86_64.rpm
 \end{verbatim}
 
 openSUSE:
 
 \begin{verbatim}
-sudo zypper install ./toleranzintervall-rechner-1.4.0-1.x86_64.rpm
+sudo zypper install ./toleranzintervall-rechner-1.4.1-1.x86_64.rpm
 \end{verbatim}
 
 Auf ARM64 heißen die Dateien \texttt{…\_arm64.deb} bzw.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1 – 2026-12
+
+- Theorie-Dokumentation (`toleranzintervalle.pdf`) neu gebaut. Die mit 1.4.0 ausgelieferte PDF enthielt die nachgerechneten Korrekturen noch nicht (z. B. Beispiel 3: Asymmetrie ca. 4× statt 15×, Tabelle KI/PI/TI, Beispiel 4, Prozessfähigkeit). Titel jetzt „Version 1.4.1, Dezember 2026“.
+- Handbuch auf 1.4.1 aktualisiert, macOS-Installation auch per `bash ~/Downloads/install-macos.sh`.
+- Release-Workflow bricht ab, wenn eine Dokumentations-PDF älter ist als ihre LaTeX-Quelle oder nicht die Programmversion nennt.
+- Am Rechenverfahren ändert sich nichts.
+
 ## 1.4.0 – 2026-12
 
 ### 1. Zweiseitiger k-Faktor (Normal, Lognormal) jetzt exakt

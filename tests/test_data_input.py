@@ -64,4 +64,4 @@ def test_version_consistent():
     from src import __version__
     pyproject = tomllib.loads((Path(__file__).parent.parent / 'pyproject.toml')
                               .read_text(encoding='utf-8'))
-    assert __version__ == pyproject['project']['version'] == '1.4.0'
+    assert __version__ == pyproject['project']['version'] == '1.4.1'

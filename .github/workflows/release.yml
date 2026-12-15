@@ -19,8 +19,19 @@ env:
   APP: Toleranzintervall-Rechner
 
 jobs:
+  docs:
+    name: Doku-PDFs aktuell?
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0       # volle Historie für den Zeitvergleich .tex/.pdf
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: bash packaging/check_docs.sh
+
   build:
     name: ${{ matrix.label }}
+    needs: docs
     runs-on: ${{ matrix.os }}
     # Intel/x64 ist nur „Beifang“: ein Fehler dort blockiert das ARM-Release nicht
     continue-on-error: ${{ matrix.optional }}
