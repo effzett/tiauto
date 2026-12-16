@@ -9,6 +9,7 @@
 \usepackage{textcomp}
 \usepackage[left=25mm,right=25mm,top=25mm,bottom=25mm]{geometry}
 \usepackage{amsmath,amssymb}
+\usepackage{graphicx}
 \usepackage{booktabs,longtable,array,calc}
 \usepackage{enumitem}
 \usepackage{xcolor}
@@ -128,6 +129,9 @@ schmaler als die Streuung \\
 Toleranzintervall & Wo liegen mindestens p · 100 \% aller Einheiten? &
 nicht schmaler als der wahre p-Bereich \\
 \end{longtable}
+
+Was ein Toleranzintervall genau aussagt, zeigt Abschnitt
+\ref{toleranzintervalle-anschaulich} mit Bildern.
 
 Dieses Handbuch beschreibt \textbf{Version 1.4.1}. Version 1.4.0 enthält die
 Korrekturen aus der fachlichen Prüfung vom 15.12.2026: exakter
@@ -597,6 +601,173 @@ Auf dem Mac steht ⌘ statt Strg. \emph{Hilfe → Mindeststichprobengrößen}
 zeigt eine Tabelle für p und Konfidenz je 0,90 / 0,95 / 0,99.
 \emph{Dokumentation (PDF)} öffnet das Theoriedokument
 \texttt{toleranzintervalle.pdf}.
+
+\hypertarget{toleranzintervalle-anschaulich}{%
+\section{Toleranzintervalle anschaulich}\label{toleranzintervalle-anschaulich}}
+
+Dieser Abschnitt erklärt ohne Formeln, was ein Toleranzintervall
+aussagt und wie die drei Varianten (beidseitig, einseitig oben,
+einseitig unten) zu lesen sind. Alle Bilder beruhen auf
+\textbf{simulierten Beispieldaten}: 20 Messwerte aus einer
+Normalverteilung mit Mittelwert 50 und Standardabweichung 2, berechnet
+mit p = 0,90 und Konfidenz γ = 0,95. Die k-Faktoren rechnet das
+Programm genauso (ab Version 1.4.0).
+
+\subsection{Das Problem}\label{das-problem}
+
+Sie haben eine Stichprobe von n Messwerten, möchten aber eine Aussage
+über \emph{alle} Einheiten machen, also über die Grundgesamtheit. Zum
+Beispiel: „Wo liegen mindestens 90 \% aller gefertigten Teile?``
+
+Wären Mittelwert \ensuremath{\mu} und Standardabweichung \ensuremath{\sigma} der Grundgesamtheit
+bekannt, wäre die Antwort einfach: Bei einer Normalverteilung liegen
+90 \% aller Werte im Bereich \ensuremath{\mu} ± 1,645 · \ensuremath{\sigma}. Bekannt sind aber nur die
+Schätzwerte \ensuremath{\bar{x}} und s aus der Stichprobe, und die schwanken von
+Stichprobe zu Stichprobe. Wer einfach \ensuremath{\bar{x}} ± 1,645 · s rechnet, erhält ein
+Intervall, das in vielen Fällen weniger als 90 \% der Grundgesamtheit
+enthält.
+
+Das Toleranzintervall berücksichtigt diese Unsicherheit. Es verwendet
+\ensuremath{\bar{x}} ± k · s mit einem Faktor k, der größer ist als 1,645 und von n, p,
+der Konfidenz und der Seite abhängt. Dafür gilt eine Aussage mit zwei
+Prozentangaben:
+
+\begin{quote}
+\emph{Mit 95 \% Konfidenz liegen mindestens 90 \% der Grundgesamtheit im
+Intervall.}
+\end{quote}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{p (Abdeckung, hier 90 \%)} beschreibt den Anteil der
+  Grundgesamtheit, also die Einheiten.
+\item
+  \textbf{γ (Konfidenz, hier 95 \%)} beschreibt das Verfahren: wie oft
+  das so berechnete Intervall die geforderte Abdeckung tatsächlich
+  erreicht (siehe Abschnitt \ref{was-bedeutet-die-konfidenz}).
+\end{itemize}
+
+\subsection{Beidseitiges Toleranzintervall}\label{bild-beidseitig}
+
+Das beidseitige Intervall {[}L; U{]} hat eine untere und eine obere
+Grenze. Es passt, wenn ein Merkmal einen Nennwert hat und Abweichungen
+in beide Richtungen stören, etwa bei einem Durchmesser oder einer
+Füllmenge.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{bilder/ti_beidseitig.pdf}
+\caption{Beidseitiges Toleranzintervall. Graue Kurve: die (hier
+bekannte) Verteilung der Grundgesamtheit. Schwarze Punkte: die 20
+Messwerte. Blau: der Teil der Grundgesamtheit zwischen L und U.}
+\label{fig:beidseitig}
+\end{figure}
+
+In Abbildung \ref{fig:beidseitig} ist k = 2,319 statt 1,645. Das
+Intervall ist also deutlich breiter als der „wahre`` 90-\%-Bereich. In
+diesem Beispiel enthält es tatsächlich 99,3 \% der Grundgesamtheit.
+Diesen Wert kennt man nur, weil die Daten simuliert sind. In der Praxis
+ist er unbekannt, und genau deshalb braucht es die Konfidenzaussage.
+
+\textbf{Wichtig:} Das beidseitige Intervall sichert den Anteil
+\emph{zwischen} L und U ab, nicht die beiden Ränder einzeln. Es
+garantiert nicht, dass unterhalb von L und oberhalb von U jeweils
+höchstens 5 \% liegen. Wenn es Ihnen auf eine bestimmte Seite ankommt,
+verwenden Sie das passende einseitige Intervall.
+
+\subsection{Einseitig oben und einseitig unten}\label{bild-einseitig}
+
+Ein einseitiges Intervall hat nur eine Grenze. Die andere Seite ist
+offen.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Einseitig oben} (obere Grenze U): wenn nur zu große Werte
+  stören, etwa bei Verunreinigung, Rauheit, Leckrate oder Verschleiß.
+  Aussage: Mit 95 \% Konfidenz liegen mindestens 90 \% der
+  Grundgesamtheit unterhalb von U.
+\item
+  \textbf{Einseitig unten} (untere Grenze L): wenn nur zu kleine Werte
+  stören, etwa bei Festigkeit, Lebensdauer oder Haftkraft. Aussage: Mit
+  95 \% Konfidenz liegen mindestens 90 \% der Grundgesamtheit oberhalb
+  von L.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{bilder/ti_einseitig_oben.pdf}
+
+\vspace{4mm}
+\includegraphics[width=0.85\linewidth]{bilder/ti_einseitig_unten.pdf}
+\caption{Einseitige Toleranzintervalle für dieselben Messwerte wie in
+Abbildung \ref{fig:beidseitig}. Oben: obere Grenze U. Unten: untere
+Grenze L.}
+\label{fig:einseitig}
+\end{figure}
+
+Der k-Faktor ist einseitig kleiner (hier 1,926 statt 2,319), weil der
+gesamte Rest von 10 \% auf einer Seite liegen darf. Deshalb liegt die
+einseitige obere Grenze näher am Mittelwert als die obere Grenze des
+beidseitigen Intervalls (54,53 statt 55,45 in den Abbildungen).
+Rechnen Sie nicht beidseitig, wenn Sie eigentlich nur eine Grenze
+brauchen: Die Grenze wird dadurch unnötig weit.
+
+\subsection{Was bedeutet „95 \% Konfidenz``?}\label{was-bedeutet-die-konfidenz}
+
+Jede Stichprobe liefert ein etwas anderes Intervall. Abbildung
+\ref{fig:konfidenz} zeigt 50 simulierte Stichproben aus derselben
+Grundgesamtheit, jeweils mit ihrem beidseitigen Toleranzintervall. Die
+meisten Intervalle (blau) enthalten mindestens 90 \% der
+Grundgesamtheit. Einige wenige (orange) erreichen das nicht, weil die
+Stichprobe zufällig zu eng beieinanderlag oder ihr Mittelwert verschoben
+war.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{bilder/ti_konfidenz_simulation.pdf}
+\caption{50 Stichproben, 50 Toleranzintervalle. Orange: Intervalle, die
+weniger als 90 \% der Grundgesamtheit enthalten.}
+\label{fig:konfidenz}
+\end{figure}
+
+Die Konfidenz von 95 \% bedeutet: Auf lange Sicht erreichen 95 \% der
+so berechneten Intervalle die geforderte Abdeckung, 5 \% nicht. In der
+Abbildung sind es zufällig 2 von 50. Eine Kontrollsimulation mit
+200.000 Stichproben ergab 5,0 \% Fehlschläge. Einem einzelnen
+Intervall sieht man nicht an, ob es zu den 5 \% gehört.
+
+Diese Aussage gilt nur, wenn das gewählte Verteilungsmodell zur
+Grundgesamtheit passt (siehe Abschnitt
+\ref{was-die-konfidenz-nicht-abdeckt}).
+
+\subsection{Mehr Messwerte, engeres Intervall}\label{mehr-messwerte}
+
+Mit wachsendem n werden \ensuremath{\bar{x}} und s genauer, und k nähert sich dem Wert,
+der bei bekannter Verteilung gelten würde. Die Tabelle zeigt k für
+p = 0,90 und Konfidenz 0,95 (Normalverteilung):
+
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+n & k beidseitig & k einseitig \\
+\midrule
+5 & 4,291 & 3,407 \\
+10 & 2,856 & 2,355 \\
+20 & 2,319 & 1,926 \\
+50 & 1,999 & 1,646 \\
+100 & 1,875 & 1,527 \\
+1000 & 1,709 & 1,354 \\
+\midrule
+Grenzwert (\ensuremath{\mu}, \ensuremath{\sigma} bekannt) & 1,645 & 1,282 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Bei kleinen Stichproben ist das Intervall also viel breiter als der
+eigentliche 90-\%-Bereich. Das ist kein Rechenfehler, sondern der Preis
+für die Unsicherheit aus wenigen Messwerten.
 
 \hypertarget{fachlicher-hintergrund}{%
 \section{Fachlicher Hintergrund}\label{fachlicher-hintergrund}}
