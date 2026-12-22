@@ -32,3 +32,4 @@ htmlcov/
 paper/
 
 THIRD_PARTY_LICENSES.txt
+*.out
