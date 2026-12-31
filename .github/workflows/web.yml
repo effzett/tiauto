@@ -1,0 +1,39 @@
+# Testet und baut die Webversion (web/). Unabhängig vom Desktop-Release (release.yml).
+#
+# Auslöser:
+#   - Push eines Tags "web-1.0.0" -> Tests + ZIP + Release-Entwurf (nie "latest")
+#   - manuell (Actions -> Web -> Run workflow) -> nur Tests + ZIP als Artefakt
+name: Web
+
+on:
+  push:
+    tags: ['web-*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag und web/VERSION gleich?
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "web-$(cat web/VERSION)"
+      - run: python3 web/build.py --test
+      - run: python3 web/build.py --zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tiauto-web
+          path: web/tiauto-web-*.zip
+      - name: Release-Entwurf
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" web/tiauto-web-*.zip --draft --latest=false
+          --title "Webversion $(cat web/VERSION)"
+          --notes "Webversion des Toleranzintervall-Rechners als ZIP für den eigenen Webserver. Das Desktop-Programm ist ein eigenes Release."
