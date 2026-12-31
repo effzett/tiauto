@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toleranzintervall-Rechner</title>
+<meta name="description" content="Toleranzintervalle aus Messwerten berechnen: Normal, Lognormal, Weibull oder verteilungsfrei, mit automatischer Methodenwahl.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 26C10 26 11 6 16 6s6 20 14 20z' fill='%23257de0'/%3E%3Cpath d='M8 3v26M24 3v26' stroke='%2317212b' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=@STAND@">
+<script type="module" src="app.js?v=@STAND@"></script>
+</head>
+<body>
+<header>
+  <h1>Toleranzintervall-Rechner</h1>
+  <p id="druckzeile"></p>
+  <nav>
+    <a href="toleranzintervalle.pdf">Theorie (PDF)</a>
+    <a href="https://github.com/effzett/tiauto">Quelltext und Desktop-Version</a>
+  </nav>
+</header>
+<main>
+  <form id="form" novalidate>
+    <label for="daten">Messwerte</label>
+    <textarea id="daten" spellcheck="false" autocomplete="off" aria-describedby="datenhilfe"
+      placeholder="4,2&#10;4,5&#10;4,1"></textarea>
+    <p id="datenhilfe" class="hilfe">Ein Wert je Zeile, oder mit Semikolon getrennt. Datei hierher ziehen geht auch.</p>
+    <div class="reihe">
+      <button type="button" id="oeffnen">Datei öffnen</button>
+      <button type="button" id="leeren">Leeren</button>
+      <input type="file" id="datei" accept=".csv,.txt,.dat,text/plain,text/csv" hidden>
+    </div>
+    <label for="beispiel">Beispiel laden</label>
+    <select id="beispiel"><option value="">Eigene Werte</option></select>
+
+    <div class="paar">
+      <div><label for="p">Abdeckung p</label><input id="p" type="number" step="0.01" value="0.90" inputmode="decimal"></div>
+      <div><label for="conf">Konfidenz</label><input id="conf" type="number" step="0.01" value="0.95" inputmode="decimal"></div>
+    </div>
+    <label for="side">Seite</label>
+    <select id="side">
+      <option value="two-sided">Zweiseitig</option>
+      <option value="lower">Einseitig unten</option>
+      <option value="upper">Einseitig oben</option>
+    </select>
+    <label for="method">Methode</label>
+    <select id="method">
+      <option value="auto">Automatisch</option>
+      <option value="distribution_free">Verteilungsfrei</option>
+      <option value="normal">Normal (k-Faktor)</option>
+      <option value="lognormal">Lognormal</option>
+      <option value="weibull">Weibull (Pivotmethode)</option>
+    </select>
+    <label for="alpha">Shapiro α</label>
+    <input id="alpha" type="number" step="0.01" value="0.05" inputmode="decimal">
+    <p class="hilfe" id="minn"></p>
+    <button type="submit" id="los">Berechnen</button>
+    <button type="button" id="abbrechen" hidden>Abbrechen</button>
+    <p class="hilfe" id="status" role="status"></p>
+    <progress id="fortschritt" max="4" value="0" aria-label="Ladefortschritt"></progress>
+  </form>
+
+  <section id="ergebnis" aria-live="polite">
+    <p id="fehler" role="alert" hidden></p>
+    <p id="veraltet" hidden>Die Eingaben wurden geändert. Das Ergebnis unten gehört noch zur vorigen Berechnung.</p>
+    <div id="leer">
+      <p id="leertext">Der Rechner startet. Das Beispiel links wird gleich berechnet.</p>
+      <ul id="live"></ul>
+    </div>
+    <div id="inhalt" hidden>
+      <p id="aussage"></p>
+      <p id="untertitel"></p>
+      <p id="warnung" hidden></p>
+      <figure>
+        <div id="grafik" tabindex="0" aria-describedby="legende"></div>
+        <div id="tip" hidden></div>
+        <figcaption id="legende"></figcaption>
+      </figure>
+      <div class="reihe werkzeuge">
+        <label class="schalter" id="logwahl"><input type="checkbox" id="log"> Achse logarithmisch</label>
+        <button type="button" id="png">Grafik als PNG</button>
+        <button type="button" id="svg">Grafik als SVG</button>
+        <button type="button" id="druck">Bericht drucken oder als PDF sichern</button>
+      </div>
+
+      <section id="wegteil">
+        <h2>So wurde die Methode gewählt</h2>
+        <ol id="weg"></ol>
+      </section>
+      <section id="qqteil">
+        <h2>Wie gut passt welche Verteilung?</h2>
+        <p class="hilfe">Jeder Punkt ist ein Messwert. Liegen die Punkte auf der Linie, passt die Verteilung.</p>
+        <div id="qq"></div>
+      </section>
+      <div class="tabellen">
+        <section><h2>Berechnung</h2><table id="details"></table></section>
+        <section><h2>Kennwerte der Stichprobe</h2><table id="kennwerte"></table></section>
+      </div>
+      <details><summary>Protokoll des Rechenkerns</summary><pre id="protokoll"></pre></details>
+      <details id="rohteil"><summary>Messwerte, sortiert</summary><p id="roh"></p></details>
+    </div>
+    <details><summary>Mindest-n für verteilungsfreie Intervalle</summary><table id="mintab"></table></details>
+  </section>
+</main>
+<footer>
+  <p>Die Messwerte bleiben in deinem Browser. Gerechnet wird dort mit demselben Python-Code wie in der Desktop-Version.</p>
+  <p>Web @WEB@, Rechenkern @KERN@ (<span title="SHA-256 von tolerance_intervals.py: @KERNSHA@">@KERNSHA8@</span>), Pyodide @PYODIDE@. MIT-Lizenz, © 2026 Frank Zimmermann. <a href="lizenzen.txt">Lizenzen der verwendeten Software</a></p>
+</footer>
+</body>
+</html>

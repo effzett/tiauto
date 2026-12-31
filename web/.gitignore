@@ -1,0 +1,5 @@
+# erzeugt bzw. heruntergeladen (siehe build.py)
+dist/
+vendor/
+*.zip
+__pycache__/

@@ -1,0 +1,14 @@
+Toleranzintervall-Rechner (Web) @WEB@
+MIT-Lizenz, (c) 2026 Frank Zimmermann
+https://github.com/effzett/tiauto
+
+Mitgeliefert, unverändert:
+
+Pyodide @PYODIDE@        Mozilla Public License 2.0   https://github.com/pyodide/pyodide
+CPython                PSF License                  https://www.python.org
+numpy                  BSD-3-Clause                 https://numpy.org
+scipy                  BSD-3-Clause                 https://scipy.org
+
+Die vollständigen Lizenztexte von numpy und scipy samt den darin enthaltenen
+Bibliotheken liegen in den Paketdateien (.whl, ein ZIP-Archiv) im Ordner
+pyodide-@PYODIDE@ unter *.dist-info/.
